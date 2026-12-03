@@ -147,6 +147,9 @@ struct MailList: View {
     var body: some View {
         List(selection: $sel) {
             if s.folder == "inbox" && q.isEmpty {
+                #if os(iOS)
+                ExpiryBanner().listRowSeparator(.hidden).listRowBackground(Color.clear)
+                #endif
                 if s.alias == nil { greeting.listRowSeparator(.hidden).listRowBackground(Color.clear) }
                 chips.listRowSeparator(.hidden).listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 8, trailing: 0))

@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 #if os(iOS)
 import UIKit
 #endif
@@ -135,6 +136,52 @@ struct MenuButton: View {
 }
 
 #if os(iOS)
+/// Fecha en que caduca esta instalación (perfil gratuito de Apple = 7 días)
+enum AppExpiry {
+    static let date: Date? = {
+        guard let u = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let d = try? Data(contentsOf: u), let s = String(data: d, encoding: .isoLatin1),
+              let k = s.range(of: "<key>ExpirationDate</key>"),
+              let a = s.range(of: "<date>", range: k.upperBound..<s.endIndex),
+              let b = s.range(of: "</date>", range: a.upperBound..<s.endIndex) else { return nil }
+        return ISO8601DateFormatter().date(from: String(s[a.upperBound..<b.lowerBound]))
+    }()
+    static var daysLeft: Int? { date.map { Int(ceil($0.timeIntervalSinceNow / 86400)) } }
+    /// aviso en el móvil 2 días y 1 día antes de que caduque
+    static func scheduleReminders() {
+        guard let exp = date else { return }
+        let c = UNUserNotificationCenter.current()
+        c.removePendingNotificationRequests(withIdentifiers: ["exp2", "exp1"])
+        for (id, days) in [("exp2", 2.0), ("exp1", 1.0)] {
+            let when = exp.addingTimeInterval(-days * 86400)
+            guard when > Date() else { continue }
+            let n = UNMutableNotificationContent()
+            n.title = "Santoro Mail caduca en \(Int(days)) día\(days == 1 ? "" : "s")"
+            n.body = "Pon el iPhone en la misma Wi-Fi que el Mac (o con cable) para que se renueve solo."
+            n.sound = .default
+            let t = UNTimeIntervalNotificationTrigger(timeInterval: when.timeIntervalSinceNow, repeats: false)
+            c.add(UNNotificationRequest(identifier: id, content: n, trigger: t))
+        }
+    }
+}
+
+/// Banner arriba de la bandeja cuando quedan 3 días o menos
+struct ExpiryBanner: View {
+    var body: some View {
+        if let d = AppExpiry.daysLeft, d <= 3 {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Brand.cream)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(d <= 0 ? "La app caduca hoy" : "La app caduca en \(d) día\(d == 1 ? "" : "s")").font(Brand.f(14, .medium))
+                    Text("Deja el iPhone en la misma Wi-Fi que el Mac (o con cable) y se renueva solo.").font(Brand.f(12))
+                }.foregroundStyle(Brand.cream)
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 13).fill(Brand.wine))
+        }
+    }
+}
+
 // MARK: iPhone — lista a pantalla completa + menú lateral ligero
 struct PhoneMain: View {
     @EnvironmentObject var s: Store
@@ -206,6 +253,7 @@ struct PhoneMain: View {
         .overlay(alignment: .top) { SyncPill() }
         .sheet(item: $s.compose) { d in ComposeView(draft: d).environmentObject(s) }
         .onChange(of: s.section) { _, _ in path = NavigationPath() }
+        .onAppear { AppExpiry.scheduleReminders() }
         .onChange(of: sel) { _, id in
             guard let id else { return }
             path.append(id)                       // abre el correo tocado
