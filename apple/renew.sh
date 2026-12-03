@@ -23,11 +23,14 @@ fi
 echo "== $(date) renovando (edad $age días)" >> "$LOG"
 cd "$HERE/.." && git pull -q >> "$LOG" 2>&1
 cd "$HERE"
-if bash build-ios.sh "$TEAM" >> "$LOG" 2>&1; then
+RUN="$BASE/renew-last.log"
+if bash build-ios.sh "$TEAM" > "$RUN" 2>&1; then
+  cat "$RUN" >> "$LOG"
   touch "$STAMP"; echo "OK" >> "$LOG"
   note "Santoro Mail" "App del iPhone renovada 7 días más ✓"
 else
-  if grep -q "login details" "$LOG"; then
+  cat "$RUN" >> "$LOG"
+  if grep -q "login details" "$RUN"; then
     note "Santoro Mail: inicia sesión" "Abre Xcode → Settings → Apple Accounts y vuelve a iniciar sesión con tu Apple ID."
   else
     note "Santoro Mail" "No se pudo renovar la app del iPhone. Mira $LOG"
