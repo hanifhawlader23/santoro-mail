@@ -439,7 +439,7 @@ async function webhook(req, env, origin) {
 }
 
 /* ---------------- web form (Santoro Club) ---------------- */
-const LEAD_ORIGINS = [/^https:\/\/santoro-la-maison(-[a-z0-9-]+)?\.vercel\.app$/, /^https:\/\/(www\.)?hanifhawlader\.com$/, /^http:\/\/localhost(:\d+)?$/];
+const LEAD_ORIGINS = [/^https:\/\/([a-z0-9-]+\.)?santoro\.pages\.dev$/, /^https:\/\/santoro-la-maison(-[a-z0-9-]+)?\.vercel\.app$/, /^https:\/\/(www\.)?hanifhawlader\.com$/, /^http:\/\/localhost(:\d+)?$/];
 function leadCors(req) {
   const o = req.headers.get('origin') || '';
   if (!LEAD_ORIGINS.some(r => r.test(o))) return null;
@@ -504,7 +504,7 @@ async function lead(req, env, origin, ctx) {
     const list = itemsTxt ? leadRows(items.map(([nm, q]) => [q ? q + ' uds' : '—', nm])) : '';
     const steps = [['1', 'Te escribimos en menos de 24 h laborables para concretar.'], ['2', 'Diseño 3D de tus prendas, gratis, en 48 h.'], ['3', 'Muestra física si la quieres, desde 5 días laborables.'], ['4', 'Producción y entrega a tu club o negocio.']];
     const stepsHtml = `<table cellpadding="0" cellspacing="0" style="margin:16px 0">${steps.map(([n2, t]) => `<tr><td valign="top" style="padding:5px 12px 5px 0"><span style="display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;background:#5B1A2C;color:#F7F5E9;font-size:12px">${n2}</span></td><td style="padding:5px 0;font-size:13.5px">${t}</td></tr>`).join('')}</table>`;
-    const cust = leadShell(origin, 'SOLICITUD RECIBIDA · ' + esc(ref), `Gracias${first ? ', ' + esc(first) : ''}.`, `<p style="margin:0 0 6px;color:#444">Hemos recibido tu solicitud. Guarda la referencia <b style="color:#5B1A2C">${esc(ref)}</b> por si nos escribes.</p>${list}${stepsHtml}<p style="margin:18px 0 0">${leadBtn('WHATSAPP', 'https://wa.me/34604376047?text=' + encodeURIComponent('Hola, tengo la solicitud ' + ref + ' de Santoro Club.'))}${leadBtn('RESPONDER', 'mailto:club@hanifhawlader.com?subject=' + encodeURIComponent('Solicitud ' + ref), false)}</p><p style="margin:22px 0 0;font-size:11.5px;color:#8a7f80">Has recibido este email porque has pedido presupuesto en santoro-la-maison.vercel.app. Si no has sido tú, ignóralo.</p>`);
+    const cust = leadShell(origin, 'SOLICITUD RECIBIDA · ' + esc(ref), `Gracias${first ? ', ' + esc(first) : ''}.`, `<p style="margin:0 0 6px;color:#444">Hemos recibido tu solicitud. Guarda la referencia <b style="color:#5B1A2C">${esc(ref)}</b> por si nos escribes.</p>${list}${stepsHtml}<p style="margin:18px 0 0">${leadBtn('WHATSAPP', 'https://wa.me/34604376047?text=' + encodeURIComponent('Hola, tengo la solicitud ' + ref + ' de Santoro Club.'))}${leadBtn('RESPONDER', 'mailto:club@hanifhawlader.com?subject=' + encodeURIComponent('Solicitud ' + ref), false)}</p><p style="margin:22px 0 0;font-size:11.5px;color:#8a7f80">Has recibido este email porque has pedido presupuesto en la web de Santoro. Si no has sido tú, ignóralo.</p>`);
     ctx.waitUntil(sendTracked(env, origin, { from, to: email, name: name || email, subject: `Santoro Club · Hemos recibido tu solicitud ${ref}`, html: cust, track: { open: true, click: false } }).catch(() => {}));
   }
   ctx.waitUntil((async () => { const log = await kget(env, 'alog', []); log.unshift({ t: new Date().toISOString(), r: 'lead', txt: `Web · ${LEAD_KIND[type]} → ${who} (${ref})` }); await kput(env, 'alog', log.slice(0, 60)); })());
