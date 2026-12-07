@@ -12,6 +12,7 @@
  *   WEBHOOK_KEY      (secreto, opcional) clave que usará la web para avisar de pedidos
  *   ANTHROPIC_API_KEY (secreto, opcional) para respuestas con Claude
  *   AI_MODEL         (opcional) por defecto claude-haiku-5-5
+ *   LEAD_TO / LEAD_FROM (opcional) destino y remitente de los avisos del formulario web, por defecto club@hanifhawlader.com
  *   ORDER_FROM       (opcional) remitente de los emails de marca, por defecto pedidos@hanifhawlader.com
  * Enlace KV (Bindings): nombre DB
  * Cron (Triggers): 0,10,20,30,40,50 * * * *  (cada 10 minutos)
@@ -355,6 +356,79 @@ async function webhook(req, env, origin) {
   return json({ ok: true });
 }
 
+/* ---------------- web form (Santoro Club) ---------------- */
+const LEAD_ORIGINS = [/^https:\/\/santoro-la-maison(-[a-z0-9-]+)?\.vercel\.app$/, /^https:\/\/(www\.)?hanifhawlader\.com$/, /^http:\/\/localhost(:\d+)?$/];
+function leadCors(req) {
+  const o = req.headers.get('origin') || '';
+  if (!LEAD_ORIGINS.some(r => r.test(o))) return null;
+  return { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400', vary: 'origin' };
+}
+const LEAD_KIND = { club_quote: 'Solicitud de presupuesto', club_contact: 'Nuevo contacto', waitlist: 'Lista de espera 2027' };
+function leadShell(origin, kicker, title, inner) {
+  const W = '#5B1A2C', C = '#F7F5E9', F = "'El Messiri',Georgia,serif";
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@400;600&display=swap" rel="stylesheet"></head><body style="margin:0;background:#EFEDE2;padding:24px 12px;font-family:${F}"><table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:${C};font-family:${F};color:#1a1a1a;border-radius:10px;overflow:hidden">
+<tr><td style="background:${W};padding:28px 24px 20px;text-align:center"><img src="${origin}/brand/rider-cream.png" width="54" alt="Santoro" style="display:block;margin:0 auto"><div style="color:${C};font-size:13px;letter-spacing:6px;margin-top:10px">SANTORO CLUB</div></td></tr>
+<tr><td style="padding:30px 30px 10px"><div style="font-size:10px;letter-spacing:4px;color:#A63F58">${kicker}</div><div style="font-size:24px;line-height:1.3;margin:8px 0 6px;color:${W}">${title}</div></td></tr>
+<tr><td style="padding:0 30px 28px;font-size:14px;line-height:1.7">${inner}</td></tr>
+<tr><td style="padding:20px;text-align:center;font-size:11px;letter-spacing:2px;color:#8a7f80;border-top:1px solid #e5d8db">SANTORO · CANTABRIA · ESPAÑA<br><span style="letter-spacing:0">club@hanifhawlader.com · +34 604 376 047</span></td></tr>
+</table></td></tr></table></body></html>`;
+}
+function leadBtn(label, url, solid = true) {
+  const W = '#5B1A2C', C = '#F7F5E9';
+  return `<a href="${esc(url)}" style="display:inline-block;margin:4px 6px 4px 0;background:${solid ? W : C};color:${solid ? C : W};border:1px solid ${W};text-decoration:none;font-size:11px;letter-spacing:3px;padding:12px 22px;border-radius:6px">${label}</a>`;
+}
+function leadRows(rows) {
+  return `<table width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;font-size:13.5px;border-top:1px solid #e5d8db">${rows.map(([k, v]) => `<tr><td valign="top" style="padding:9px 12px 9px 0;width:38%;color:#7A2A3F;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;border-bottom:1px solid #e5d8db">${esc(k)}</td><td valign="top" style="padding:9px 0;border-bottom:1px solid #e5d8db;white-space:pre-wrap">${esc(v)}</td></tr>`).join('')}</table>`;
+}
+function leadPhone(p) { let n = String(p || '').replace(/[^\d+]/g, ''); if (!n) return ''; if (n.startsWith('+')) n = n.slice(1); else if (n.startsWith('00')) n = n.slice(2); else if (n.length === 9) n = '34' + n; return n; }
+async function lead(req, env, origin, ctx) {
+  const cors = leadCors(req);
+  if (req.method === 'OPTIONS') return new Response(null, { status: cors ? 204 : 403, headers: cors || {} });
+  if (!cors) return json({ error: 'origin' }, 403);
+  const raw = await req.text(); if (raw.length > 20000) return json({ error: 'too_large' }, 413, cors);
+  let d; try { d = JSON.parse(raw); } catch { return json({ error: 'bad_json' }, 400, cors); }
+  if (d.website || d._gotcha) return json({ ok: true }, 200, cors);            // honeypot: bots fill hidden fields
+  const s = (v, n = 300) => String(v == null ? '' : v).trim().slice(0, n);
+  const email = lc(s(d.email, 160));
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json({ error: 'email' }, 400, cors);
+  const ip = req.headers.get('cf-connecting-ip') || 'x', rk = 'rl:lead:' + ip, n = +(await env.DB.get(rk) || 0);
+  if (n >= 6) return json({ error: 'rate' }, 429, cors);
+  await env.DB.put(rk, String(n + 1), { expirationTtl: 3600 });
+  const type = LEAD_KIND[d.type] ? d.type : 'club_contact';
+  const name = s(d.name, 120), company = s(d.company, 160), phone = s(d.phone, 40), ref = s(d.reference, 20) || ('SC-' + rid(2).toUpperCase());
+  const items = (Array.isArray(d.items) ? d.items : []).slice(0, 30).map(i => [s(i && i.name, 120), s(i && (i.qty || i.quantity), 10), s(i && i.ref, 40)]);
+  const det = d.details && typeof d.details === 'object' ? Object.entries(d.details).slice(0, 30).map(([k, v]) => [s(k, 60), s(v, 1500)]).filter(r => r[1]) : [];
+  const who = company || name || email, first = (name || '').split(' ')[0];
+  const to = env.LEAD_TO || 'club@hanifhawlader.com', from = env.LEAD_FROM || 'club@hanifhawlader.com';
+  // 1 · notice to the team
+  const rows = [['Referencia', ref], ['Nombre', name || '-'], ['Club / empresa', company || '-'], ['Email', email], ['Teléfono', phone || '-']];
+  if (d.service) rows.push(['Servicio', s(d.service)]);
+  if (d.collection) rows.push(['Colección', s(d.collection)]);
+  const itemsTxt = items.map(([nm, q, r]) => (q ? q + ' × ' : '') + nm + (r ? ' (' + r + ')' : '')).join('\n');
+  if (itemsTxt) rows.push(['Prendas', itemsTxt]);
+  det.forEach(r => rows.push(r));
+  if (d.message) rows.push(['Mensaje', s(d.message, 3000)]);
+  rows.push(['Privacidad', d.consentPrivacy ? 'Aceptada' : 'No'], ['Ofertas por email', d.consentMarketing ? 'Sí' : 'No']);
+  const wa = leadPhone(phone);
+  const reply = `mailto:${email}?subject=${encodeURIComponent('Santoro Club · ' + ref)}&body=${encodeURIComponent('Hola ' + (first || '') + ',\n\n')}`;
+  const team = leadShell(origin, LEAD_KIND[type].toUpperCase() + ' · ' + esc(ref), esc(who), leadRows(rows) + `<p style="margin:18px 0 0">${leadBtn('RESPONDER', reply)}${wa ? leadBtn('WHATSAPP', 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola ' + (first || '') + ', soy Hanif de Santoro Club. Te escribo por tu solicitud ' + ref + '.'), false) : ''}</p>`);
+  const msg = { subject: `Santoro Club · ${LEAD_KIND[type]} · ${who} · ${ref}`, body: { contentType: 'HTML', content: team }, toRecipients: rcpt(to), replyTo: rcpt(email) };
+  if (lc(from) !== allowed(env)) msg.from = { emailAddress: { address: from, name: 'Web Santoro' } };
+  try { await g(env, '/me/sendMail', { method: 'POST', body: JSON.stringify({ message: msg, saveToSentItems: false }) }); }
+  catch (e) { return json({ error: 'mail', detail: e.message }, 502, cors); }
+  // 2 · confirmation to the customer (only for real requests, not the waitlist)
+  if (type !== 'waitlist') {
+    const list = itemsTxt ? leadRows(items.map(([nm, q]) => [q ? q + ' uds' : '—', nm])) : '';
+    const steps = [['1', 'Te escribimos en menos de 24 h laborables para concretar.'], ['2', 'Diseño 3D de tus prendas, gratis, en 48 h.'], ['3', 'Muestra física si la quieres, desde 5 días laborables.'], ['4', 'Producción y entrega a tu club o negocio.']];
+    const stepsHtml = `<table cellpadding="0" cellspacing="0" style="margin:16px 0">${steps.map(([n2, t]) => `<tr><td valign="top" style="padding:5px 12px 5px 0"><span style="display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;background:#5B1A2C;color:#F7F5E9;font-size:12px">${n2}</span></td><td style="padding:5px 0;font-size:13.5px">${t}</td></tr>`).join('')}</table>`;
+    const cust = leadShell(origin, 'SOLICITUD RECIBIDA · ' + esc(ref), `Gracias${first ? ', ' + esc(first) : ''}.`, `<p style="margin:0 0 6px;color:#444">Hemos recibido tu solicitud. Guarda la referencia <b style="color:#5B1A2C">${esc(ref)}</b> por si nos escribes.</p>${list}${stepsHtml}<p style="margin:18px 0 0">${leadBtn('WHATSAPP', 'https://wa.me/34604376047?text=' + encodeURIComponent('Hola, tengo la solicitud ' + ref + ' de Santoro Club.'))}${leadBtn('RESPONDER', 'mailto:club@hanifhawlader.com?subject=' + encodeURIComponent('Solicitud ' + ref), false)}</p><p style="margin:22px 0 0;font-size:11.5px;color:#8a7f80">Has recibido este email porque has pedido presupuesto en santoro-la-maison.vercel.app. Si no has sido tú, ignóralo.</p>`);
+    ctx.waitUntil(sendTracked(env, origin, { from, to: email, name: name || email, subject: `Santoro Club · Hemos recibido tu solicitud ${ref}`, html: cust, track: { open: true, click: false } }).catch(() => {}));
+  }
+  ctx.waitUntil((async () => { const log = await kget(env, 'alog', []); log.unshift({ t: new Date().toISOString(), r: 'lead', txt: `Web · ${LEAD_KIND[type]} → ${who} (${ref})` }); await kput(env, 'alog', log.slice(0, 60)); })());
+  return json({ ok: true, ref }, 200, cors);
+}
+
 /* ---------------- router ---------------- */
 export default {
   async fetch(req, env, ctx) {
@@ -383,6 +457,7 @@ export default {
       }
       if (path === '/manifest.json') return json({ name: 'Santoro Mail', short_name: 'Santoro', start_url: '/', display: 'standalone', background_color: '#F7F5E9', theme_color: '#5B1A2C', icons: [{ src: '/brand/rider-wine.png', sizes: '176x165', type: 'image/png' }] });
       if (path === '/api/pedido' && req.method === 'POST') return webhook(req, env, origin);
+      if (path === '/lead') return lead(req, env, origin, ctx);
       if (path === '/auth/login') {
         if (!env.CLIENT_ID || !env.TENANT_ID || !env.CLIENT_SECRET) return new Response('Faltan CLIENT_ID, TENANT_ID o CLIENT_SECRET en Settings → Variables and Secrets.', { status: 500 });
         const st = rid(); await kput(env, 'oauth:' + st, url.searchParams.get('app') ? 'app' : 1, { expirationTtl: 600 });
