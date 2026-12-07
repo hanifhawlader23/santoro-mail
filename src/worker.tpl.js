@@ -357,7 +357,7 @@ async function webhook(req, env, origin) {
 }
 
 /* ---------------- web form (Santoro Club) ---------------- */
-const LEAD_ORIGINS = [/^https:\/\/([a-z0-9-]+\.)?santoro\.pages\.dev$/, /^https:\/\/santoro-la-maison(-[a-z0-9-]+)?\.vercel\.app$/, /^https:\/\/(www\.)?hanifhawlader\.com$/, /^http:\/\/localhost(:\d+)?$/];
+const LEAD_ORIGINS = [/^https:\/\/([a-z0-9-]+\.)?santoro(-546)?\.pages\.dev$/, /^https:\/\/santoro-la-maison(-[a-z0-9-]+)?\.vercel\.app$/, /^https:\/\/(www\.)?hanifhawlader\.com$/, /^http:\/\/localhost(:\d+)?$/];
 function leadCors(req) {
   const o = req.headers.get('origin') || '';
   if (!LEAD_ORIGINS.some(r => r.test(o))) return null;
