@@ -352,6 +352,12 @@ async function api(req, env, url, origin) {
     const d = await g(env, `/me/mailFolders/${f}/messages?$top=${top}&$select=${SEL}&$orderby=${f === 'drafts' ? 'lastModifiedDateTime' : ord} desc`);
     return json((d.value || []).map(m => mapMsg(m, url.searchParams.get('folder') || 'inbox')));
   }
+  if (p === '/renew') {
+    // el iPhone pide al Mac que renueve la app (cuenta gratuita de Apple = 7 días)
+    if (method === 'POST') await env.DB.put('renew:req', String(Date.now()));
+    const st = JSON.parse(await env.DB.get('renew:status') || '{}');
+    return json({ requested: !!(await env.DB.get('renew:req')), ...st });
+  }
   let m;
   if ((m = p.match(/^\/sigimg\/(santoro|hanif)\/(mail|web|loc)$/))) {
     if (method === 'DELETE') { await env.DB.delete('sigimg:' + m[1] + ':' + m[2]); return json({ ok: true }); }
@@ -568,6 +574,11 @@ export default {
         const s = await session(req, env); if (!s) return json({ error: 'login' }, 401);
         const ip = req.headers.get('cf-connecting-ip'); if (ip) ctx.waitUntil(env.DB.get('selfip').then(v => v !== ip && env.DB.put('selfip', ip)));
         try { return await api(req, env, url, origin); } catch (e) { return json({ error: e.message }, e.message === 'NOT_CONNECTED' ? 401 : (e.status || 500)); }
+      }
+      if (path === '/renew-flag/a6fc4b074f4b1f733ca003c2') {
+        if (req.method === 'POST') { const b = await req.json().catch(() => ({})); await env.DB.put('renew:status', JSON.stringify({ ...b, at: Date.now() })); return new Response('ok'); }
+        const r = await env.DB.get('renew:req'); if (r) await env.DB.delete('renew:req');
+        return new Response(JSON.stringify({ renew: !!r }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
       }
       if (path === '/version') return new Response(JSON.stringify({ b: '60aa4b5ac0' }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
       if (path === '/' || path === '/index.html') return new Response(APP_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });

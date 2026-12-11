@@ -157,7 +157,7 @@ enum AppExpiry {
             guard when > Date() else { continue }
             let n = UNMutableNotificationContent()
             n.title = "Santoro Mail caduca en \(Int(days)) día\(days == 1 ? "" : "s")"
-            n.body = "Pon el iPhone en la misma Wi-Fi que el Mac (o con cable) para que se renueve solo."
+            n.body = "Abre Santoro Mail y pulsa «Renovar ahora» (Mac encendido, iPhone en su Wi-Fi o con cable)."
             n.sound = .default
             let t = UNTimeIntervalNotificationTrigger(timeInterval: when.timeIntervalSinceNow, repeats: false)
             c.add(UNNotificationRequest(identifier: id, content: n, trigger: t))
@@ -165,19 +165,51 @@ enum AppExpiry {
     }
 }
 
-/// Banner arriba de la bandeja cuando quedan 3 días o menos
+/// Banner arriba de la bandeja cuando quedan 3 días o menos, con botón para renovar desde el Mac
 struct ExpiryBanner: View {
+    var always = false
+    @State private var msg: String?
+    @State private var busy = false
     var body: some View {
-        if let d = AppExpiry.daysLeft, d <= 3 {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Brand.cream)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(d <= 0 ? "La app caduca hoy" : "La app caduca en \(d) día\(d == 1 ? "" : "s")").font(Brand.f(14, .medium))
-                    Text("Deja el iPhone en la misma Wi-Fi que el Mac (o con cable) y se renueva solo.").font(Brand.f(12))
-                }.foregroundStyle(Brand.cream)
+        if let d = AppExpiry.daysLeft, always || d <= 3 {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: d <= 3 ? "exclamationmark.triangle.fill" : "checkmark.seal.fill").foregroundStyle(Brand.cream)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(d <= 0 ? "La app caduca hoy" : "La app caduca en \(d) día\(d == 1 ? "" : "s")").font(Brand.f(14, .medium))
+                        Text(msg ?? "Tu Mac la renueva solo. Si quieres, pídeselo ahora.").font(Brand.f(12))
+                    }
+                }
+                Button {
+                    busy = true
+                    Task {
+                        do {
+                            try await API.shared.req("/renew", method: "POST")
+                            msg = "Pedido enviado ✓ Tu Mac la renovará en menos de 10 minutos (Mac encendido + iPhone en la misma Wi-Fi o con cable)."
+                        } catch { msg = "No se pudo enviar el pedido. Revisa la conexión." }
+                        busy = false
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        if busy { ProgressView().controlSize(.small).tint(Brand.wine) } else { Image(systemName: "arrow.clockwise") }
+                        Text("Renovar ahora").font(Brand.f(13.5, .medium))
+                    }
+                    .foregroundStyle(Brand.wine).padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(Capsule().fill(Brand.cream))
+                }.buttonStyle(.plain).disabled(busy)
             }
+            .foregroundStyle(Brand.cream)
             .padding(12).frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 13).fill(Brand.wine))
+            .task { await status() }
+        }
+    }
+    func status() async {
+        guard let data = try? await API.shared.req("/renew"), let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+        if d["requested"] as? Bool == true { msg = "Pedido enviado ✓ esperando a tu Mac…" }
+        else if d["ok"] as? Bool == false {
+            msg = d["why"] as? String == "login" ? "Tu Mac necesita que inicies sesión en Xcode (Settings → Apple Accounts)."
+                : d["why"] as? String == "iphone" ? "Tu Mac no encuentra el iPhone: ponlo en la misma Wi-Fi o con cable." : "La última renovación falló. Inténtalo de nuevo."
         }
     }
 }

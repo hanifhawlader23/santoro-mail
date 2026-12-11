@@ -634,6 +634,9 @@ struct SettingsView: View {
                 Text("Se leen solas de Microsoft y de tus correos. Para crear una nueva: GoDaddy → Email aliases.").font(Brand.f(12))
             }
 
+            #if os(iOS)
+            Section { ExpiryBanner(always: true).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } header: { Cap("App del iPhone") }
+            #endif
             Section {
                 Button { Task { await s.refresh() } } label: { Label("Sincronizar ahora", systemImage: "arrow.triangle.2.circlepath") }
                 Button(role: .destructive) { askTrash = true } label: { Label("Vaciar papelera", systemImage: "trash") }
