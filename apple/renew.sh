@@ -37,7 +37,7 @@ if bash build-ios.sh "$TEAM" > "$RUN" 2>&1; then
   note "Santoro Mail" "App del iPhone renovada ✓ (hasta $exp)" ok
 else
   cat "$RUN" >> "$LOG"
-  if grep -q "login details\|Unable to log in" "$RUN"; then
+  if grep -q "login details\|Unable to log in\|No Accounts" "$RUN"; then
     report "{\"ok\":false,\"why\":\"login\"}"
     note "Santoro Mail: inicia sesión" "Abre Xcode → Settings → Apple Accounts y vuelve a iniciar sesión." login
   else
