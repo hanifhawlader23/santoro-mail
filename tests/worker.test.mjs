@@ -66,3 +66,22 @@ test("during the move the pass of Santoro's own project works too, but never a m
   assert.equal(await go(await token({ aud: own })), 401); assert.equal(await go(await token({ iss: iss(own) })), 401);
   assert.equal(await go(await token({ aud: own, iss: iss(own), email: 'otro@x.example' })), 401);
 });
+
+// ---------- la tienda ----------
+const order = (x = {}) => ({ number: 'SNT-Q7K2MXA', email: 'ana@correo.example', name: 'Ana', items: [{ title: 'Camisa <b>', variantTitle: 'Blanco / M', price: 90, quantity: 2, image: 'https://x.example/c.jpg' }, { title: 'Polo', variantTitle: 'M', price: 45, quantity: 1, image: 'javascript:1' }], subtotal: 225, discount: 22.5, shipping: 0, shippingName: 'Envío estándar', total: 1202.5, address: { firstName: 'Ana', lastName: 'Gil', address1: 'Calle Alta, 1', zip: '39001', city: 'Santander', phone: '600000000' }, ...x });
+const shopCall = async (env, body, o = order(), status = 200) => { const old = globalThis.fetch, asked = []; globalThis.fetch = async (url, q) => { if (String(url).includes('/api/tienda/')) { asked.push(String(url)); return Response.json(o ? { paid: true, order: o } : { error: 'x' }, { status }); } return old(url, q); }; try { const r = await call(env, '/tienda/pedido', body); return { status: r.status, asked, ...(await r.json()) }; } finally { globalThis.fetch = old; } };
+const ask = { id: 'pi_abc123456', secret: 'pi_abc123456_secret_x', host: 'santoro-546.pages.dev' };
+test('a paid order sends one framed email to the buyer and one notice to the house, and never repeats them', async () => {
+  const env = mk(); sent = []; const r = await shopCall(env, ask); assert.equal(r.ok, true); assert.deepEqual(r.asked, ['https://santoro-546.pages.dev/api/tienda/pedido']); assert.equal(sent.length, 2); const [c, t] = sent; dump('pedido', c); dump('pedido-casa', t);
+  assert.equal(c.toRecipients[0].emailAddress.address, 'ana@correo.example'); assert.equal(t.toRecipients[0].emailAddress.address, 'contacto@hanifhawlader.com');
+  const h = c.body.content; for (const w of ['SNT-Q7K2MXA', '1.202,50', 'Desistir del contrato aquí', 'desistir?pedido=SNT-Q7K2MXA', 'Calle Alta, 1', 'IVA incluido']) assert.ok(h.includes(w), w); assert.ok(!h.includes('<b>,') && !h.includes('Camisa <b>') && !h.includes('javascript:') && !h.includes('Santoro Club'));
+  assert.ok((await shopCall(env, ask)).already); assert.equal(sent.length, 2);
+});
+test('nobody can use the shop email with an invented order or another till', async () => {
+  sent = []; assert.equal((await shopCall(mk(), ask, null, 404)).status, 404);
+  for (const b of [{ ...ask, host: 'evil.example' }, { ...ask, host: 'santoro-546.pages.dev.evil.example' }, { ...ask, host: 'evil.example/santoro-546.pages.dev' }, { ...ask, id: 'pi_../../x' }, { ...ask, secret: undefined }, {}]) { const r = await shopCall(mk(), b); assert.equal(r.status, 400); assert.equal(r.asked.length, 0); } assert.equal(sent.length, 0);
+});
+test('a withdrawal always gives a receipt with what was said, the day and the time', async () => {
+  sent = []; await call(mk(), '/lead', { type: 'desistimiento', name: 'Ana Gil', email: 'ana@correo.example', reference: 'SNT-Q7K2MXA', message: 'Desisto del contrato', consentPrivacy: true }); assert.equal(sent.length, 2); const c = sent.find(m => m.toRecipients[0].emailAddress.address === 'ana@correo.example'); dump('desistir', c);
+  for (const w of ['SNT-Q7K2MXA', 'Desisto del contrato', 'justificante', String(new Date().getFullYear())]) assert.ok(c.body.content.includes(w), w); assert.ok(!c.body.content.includes('Santoro Club'));
+});

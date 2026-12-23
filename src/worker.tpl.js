@@ -377,7 +377,7 @@ function leadCors(req) {
   if (!LEAD_ORIGINS.some(r => r.test(o))) return null;
   return { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400', vary: 'origin' };
 }
-const LEAD_KIND = { club_quote: 'Solicitud de presupuesto', club_contact: 'Nuevo contacto', waitlist: 'Lista de espera 2027' };
+const LEAD_KIND = { club_quote: 'Solicitud de presupuesto', club_contact: 'Nuevo contacto', waitlist: 'Lista de espera 2027', desistimiento: 'Desistimiento' };
 /* Los emails llevan el mismo papel que los PDFs: marco con los signos de Santoro en las cuatro esquinas.
  * Outlook reescribe el HTML con saltos y sangrías, así que nunca se usa white-space:pre-wrap: los saltos son <br>.
  * Gmail quita las fuentes de fuera: en iPhone y Mac entra Optima, la más parecida a El Messiri y con cifras alineadas. */
@@ -413,6 +413,8 @@ const leadText = t => t.split(/\n{2,}/).map(p => `<p style="margin:0 0 14px">${n
 const leadPic = (cid, alt) => `<img src="cid:${cid}" width="506" alt="${esc(alt)}" style="${ART_IMG};background:#ECE8D8;margin:0 0 10px">`;
 /* firma de los emails de Santoro Club: el sello en movimiento y los datos del club, siempre los mismos */
 const clubSig = origin => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="font-family:${PAPER.F};font-size:15px;line-height:1.6;color:${PAPER.INK}">Un saludo,<div style="padding:12px 0 10px"><img src="${origin}/brand/head-santoro.gif?v=${BRANDV['head-santoro.gif'] || ''}" width="300" height="120" alt="Hanif Hawlader, fundador de Santoro" style="display:block;width:300px;max-width:100%;height:auto;border:0;border-radius:12px"></div><a href="mailto:club@hanifhawlader.com" style="color:${PAPER.W};text-decoration:none">club@hanifhawlader.com</a><br><a href="https://wa.me/34621309048" style="color:${PAPER.W};text-decoration:none">+34 621 309 048</a></td></tr></table>`;
+/* Santoro Classic: la misma firma, con el correo general de la casa */
+const houseSig = origin => clubSig(origin).split('club@hanifhawlader.com').join('contacto@hanifhawlader.com');
 /* una foto que llega de fuera: solo JPEG de verdad y de tamaño razonable */
 function jpegIn(v, max = 260000) {
   const m = typeof v === 'string' && v.length < max * 1.4 && v.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/]+=*)$/); if (!m) return null;
@@ -440,7 +442,8 @@ async function lead(req, env, origin, ctx) {
   const items = (Array.isArray(d.items) ? d.items : []).slice(0, 30).map(i => [s(i && i.name, 120), s(i && (i.qty || i.quantity), 10), s(i && i.ref, 40)]);
   const det = d.details && typeof d.details === 'object' ? Object.entries(d.details).slice(0, 30).map(([k, v]) => [s(k, 60), s(v, 1500)]).filter(r => r[1]) : [];
   const who = company || name || email, first = (name || '').split(' ')[0];
-  const to = env.LEAD_TO || 'club@hanifhawlader.com', from = env.LEAD_FROM || 'club@hanifhawlader.com';
+  const quits = type === 'desistimiento', house = 'contacto@hanifhawlader.com';
+  const to = quits ? env.SHOP_TO || house : env.LEAD_TO || 'club@hanifhawlader.com', from = quits ? env.SHOP_FROM || house : env.LEAD_FROM || 'club@hanifhawlader.com';
   // the garment as the client left it: front and back, and the two sides
   const pics = d.images && typeof d.images === 'object' ? d.images : {}, front = jpegIn(pics.front), sides = front && jpegIn(pics.sides);
   const own = k => det.find(r => lc(r[0]) === k), garment = (own('prenda') || [])[1] || '', code = (own('código') || [])[1] || '', qty = (own('cantidad aproximada') || [])[1] || '';
@@ -460,13 +463,18 @@ async function lead(req, env, origin, ctx) {
   const reply = `mailto:${email}?subject=${encodeURIComponent('Santoro Club, solicitud ' + ref)}&body=${encodeURIComponent('Hola ' + (first || '') + ',\n\n')}`;
   const team = leadShell(origin, `${LEAD_KIND[type]}, ${esc(ref)}`, esc(who), drawing + (asked.length || itemsTxt ? leadHead('Lo que ha elegido') + leadRows([...(itemsTxt ? [['Prendas', itemsTxt]] : []), ...asked]) : '') + (message ? leadHead('Su mensaje') + `<p style="margin:6px 0 0">${nl(message)}</p>` : '') + leadHead('Quién es') + leadRows(people) + `<div style="padding-top:22px">${leadBtn('Responder', reply)}${wa ? leadBtn('WhatsApp', 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola ' + (first || '') + ', soy Hanif de Santoro Club. Te escribo por tu solicitud ' + ref + '.'), false) : ''}</div>`);
   const files = [...inline, ...pdf].map(a => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.name, contentType: a.type, contentBytes: a.data, ...(a.cid ? { isInline: true, contentId: a.cid } : {}) }));
-  const msg = { subject: `Santoro Club · ${made ? garment : LEAD_KIND[type]} · ${who} · ${ref}`, body: { contentType: 'HTML', content: team }, toRecipients: rcpt(to), replyTo: rcpt(email), ...(files.length ? { attachments: files } : {}) };
+  const msg = { subject: `${quits ? 'Santoro' : 'Santoro Club'} · ${made ? garment : LEAD_KIND[type]} · ${who} · ${ref}`, body: { contentType: 'HTML', content: team }, toRecipients: rcpt(to), replyTo: rcpt(email), ...(files.length ? { attachments: files } : {}) };
   if (lc(from) !== allowed(env)) msg.from = { emailAddress: { address: from, name: 'Web Santoro' } };
   try { await g(env, '/me/sendMail', { method: 'POST', body: JSON.stringify({ message: msg, saveToSentItems: false }) }); }
   catch (e) { return json({ error: 'mail', detail: e.message }, 502, cors); }
+  // Withdrawal from a purchase: the law asks for an immediate receipt with what was said, the day and the time
+  if (quits) {
+    const when = new Date().toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    if (await under(env, 'rl:quit:' + email, 6)) ctx.waitUntil(sendTracked(env, origin, { from, to: email, name: name || email, subject: `Hemos recibido tu desistimiento, pedido ${ref}`, html: leadShell(origin, `Pedido ${esc(ref)}`, 'Hemos recibido tu desistimiento', `<p style="margin:0 0 14px">Este email es el justificante de que nos has comunicado que desistes de la compra. Guárdalo.</p>${leadRows([['Pedido', ref], ['Nombre', name || '-'], ['Recibido', when], ['Tu mensaje', message || '-']])}${leadHead('Qué pasa ahora')}<p style="margin:6px 0 0">Te escribimos con la dirección a la que enviar las prendas, sin usar y con sus etiquetas. Tienes 14 días para enviarlas y nosotros 14 días para devolverte el dinero por el mismo medio con el que pagaste.</p>`, houseSig(origin), 'Has recibido este email porque alguien ha enviado el formulario de desistimiento con tu dirección. Si no has sido tú, responde a este mensaje.', false), track: { open: false, click: false } }).catch(() => {}));
+  }
   // 2 · confirmation to the customer (only for real requests, not the waitlist). Anyone can type any address in a form,
   // so the same person never gets more than 4 a day and the whole site never sends more than 150.
-  if (type !== 'waitlist' && await under(env, 'rl:cust:' + email, 4) && await under(env, 'rl:cust-all:' + new Date().toISOString().slice(0, 10), 150, 172800)) {
+  if (type !== 'waitlist' && !quits && await under(env, 'rl:cust:' + email, 4) && await under(env, 'rl:cust-all:' + new Date().toISOString().slice(0, 10), 150, 172800)) {
     const steps = [['1', 'Te escribimos en menos de 24 h laborables para concretar.'], ['2', 'Diseño 3D de tus prendas, gratis, en 48 h.'], ['3', 'Muestra física si la quieres, desde 5 días laborables.'], ['4', 'Producción y entrega a tu club o negocio.']];
     const stepsHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:4px 0 0">${steps.map(([n2, t]) => `<tr><td width="34" valign="top" style="width:34px;padding:7px 0;color:${PAPER.W};font-family:${PAPER.F};font-size:19px;line-height:1.25;font-weight:600">${n2}</td><td valign="top" style="padding:7px 0;font-family:${PAPER.F};font-size:15px;line-height:1.5">${t}</td></tr>`).join('')}</table>`;
     const sig = clubSig(origin);
@@ -519,11 +527,46 @@ async function erpMail(req, env, origin) {
   const front = jpegIn(d.image), inline = front ? [{ name: 'prenda.jpg', type: 'image/jpeg', data: front.data, cid: 'prenda' }] : [];
   const rows = (Array.isArray(d.rows) ? d.rows : []).slice(0, 30).map(r => [s(r && r[0], 80), s(r && r[1], 600)]).filter(r => r[1]);
   const b = d.button && /^https:\/\/([a-z0-9-]+\.)*(santoro-erp\.pages\.dev|hanifhawlader\.com)\//.test(s(d.button.url, 400)) ? leadBtn(esc(s(d.button.label, 60)), s(d.button.url, 400)) : '';
-  const html = leadShell(origin, esc(s(d.sub, 160)), esc(s(d.title, 160)), leadText(s(d.text, 6000)) + (front ? leadPic('prenda', 'Tu prenda, delante y detrás') : '') + (rows.length ? leadRows(rows) : '') + (b ? `<div style="padding-top:20px">${b}</div>` : ''), clubSig(origin), esc(s(d.legal, 700)));
+  const shop = d.world === 'classic';
+  const html = leadShell(origin, esc(s(d.sub, 160)), esc(s(d.title, 160)), leadText(s(d.text, 6000)) + (front ? leadPic('prenda', 'Tu prenda, delante y detrás') : '') + (rows.length ? leadRows(rows) : '') + (b ? `<div style="padding-top:20px">${b}</div>` : ''), shop ? houseSig(origin) : clubSig(origin), esc(s(d.legal, 700)), !shop);
   if (once) await env.DB.put('erp:once:' + once, '1', { expirationTtl: 60 * 60 * 24 * 90 });
-  try { await sendTracked(env, origin, { from: env.LEAD_FROM || 'club@hanifhawlader.com', to, name: s(d.name, 120) || to, subject: s(d.subject, 200) || 'Santoro Club', html, text: s(d.text, 2000), track: { open: true, click: false }, attachments: [...inline, ...files] }); }
+  try { await sendTracked(env, origin, { from: shop ? env.SHOP_FROM || 'contacto@hanifhawlader.com' : env.LEAD_FROM || 'club@hanifhawlader.com', to, name: s(d.name, 120) || to, subject: s(d.subject, 200) || 'Santoro', html, text: s(d.text, 2000), track: { open: true, click: false }, attachments: [...inline, ...files] }); }
   catch (e) { if (once) await env.DB.delete('erp:once:' + once); return json({ error: 'mail', detail: e.message }, 502, cors); }
   return json({ ok: true }, 200, cors);
+}
+
+/* ---------------- pedido de la tienda (Santoro Classic) ----------------
+ * La caja de la web avisa con el número del pago y su secreto. Aquí no se cree nada de lo que llega: se pregunta a la
+ * propia caja, que lo comprueba en Stripe, y el email va solo a la dirección con la que se compró. Un pago, un email. */
+const TILL_HOST = /^([a-z0-9-]+\.)?santoro-546\.pages\.dev$/;
+const money = n => (Number(n) || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+async function shopOrder(req, env, origin) {
+  if (req.method !== 'POST') return json({ error: 'method' }, 405);
+  const raw = await req.text(); if (raw.length > 2000) return json({ error: 'too_large' }, 413);
+  let d; try { d = JSON.parse(raw); } catch { return json({ error: 'bad_json' }, 400); }
+  if (!/^pi_[A-Za-z0-9]{6,80}$/.test(d.id || '') || typeof d.secret !== 'string' || d.secret.length > 200 || !TILL_HOST.test(d.host || '')) return json({ error: 'data' }, 400);
+  const once = 'shop:once:' + d.id; if (await env.DB.get(once)) return json({ ok: true, already: true });
+  if (!await under(env, 'rl:shop:' + (req.headers.get('cf-connecting-ip') || 'x'), 200, 3600)) return json({ error: 'rate' }, 429);
+  const r = await fetch(`https://${d.host}/api/tienda/pedido`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: d.id, secret: d.secret }) }).catch(() => null);
+  const o = r && r.ok && (await r.json().catch(() => ({}))).order; if (!o || !o.number || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/.test(o.email || '')) return json({ error: 'order' }, 404);
+  await env.DB.put(once, '1', { expirationTtl: 60 * 60 * 24 * 120 });
+  const s = (v, n = 200) => String(v == null ? '' : v).slice(0, n), { W, INK, MUT, LINE, F } = PAPER, a = o.address || {}, site = env.SHOP_URL || 'https://santoro-la-maison.vercel.app';
+  const cell = `border-bottom:1px solid ${LINE};font-family:${F};font-size:15px;line-height:1.4;padding:12px 0;color:${INK}`;
+  const items = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:4px 0 6px">${(o.items || []).slice(0, 40).map(i => `<tr>${/^https:\/\/[^\s"'<>]+$/.test(i.image || '') ? `<td width="76" valign="top" style="width:76px;${cell}"><img src="${esc(i.image)}" width="62" alt="" style="display:block;width:62px;height:auto;border:0;background:#ECE8D8"></td>` : ''}<td valign="top" align="left"${/^https:/.test(i.image || '') ? '' : ' colspan="2"'} style="${cell};padding-right:12px">${esc(s(i.title))}<div style="font-size:13.5px;color:${MUT}">${esc([s(i.variantTitle, 80), i.quantity > 1 ? i.quantity + ' unidades' : ''].filter(Boolean).join(', '))}</div></td><td valign="top" align="right" style="${cell};white-space:nowrap">${money(i.price * i.quantity)}</td></tr>`).join('')}</table>`;
+  const sums = leadRows([['Prendas', money(o.subtotal)], ...(o.discount ? [['Descuento', '-' + money(o.discount)]] : []), [o.shippingName ? s(o.shippingName, 60) : 'Envío', o.shipping ? money(o.shipping) : 'Gratis'], ['Total, IVA incluido', money(o.total)]]);
+  const where = leadRows([['Nombre', `${s(a.firstName, 80)} ${s(a.lastName, 80)}`.trim()], ['Dirección', [s(a.address1), s(a.address2)].filter(Boolean).join(', ')], ['Ciudad', [s(a.zip, 10), s(a.city, 80)].filter(Boolean).join(' ')], ...(a.phone ? [['Teléfono', s(a.phone, 40)]] : [])]);
+  const quit = `${site}/#/desistir?pedido=${encodeURIComponent(o.number)}`, test = o.test ? '[Prueba] ' : '', first = s(a.firstName || o.name, 60).split(' ')[0], from = env.SHOP_FROM || 'contacto@hanifhawlader.com';
+  const html = leadShell(origin, `Pedido ${esc(o.number)}`, `Gracias${first ? ', ' + esc(first) : ''}`, `<p style="margin:0 0 16px">${o.test ? '<b>Es una compra de prueba: no se ha cobrado nada.</b><br>' : ''}Hemos recibido tu pago y tu pedido ya está en nuestro taller de Cantabria. Te escribiremos en cuanto salga, con su número de seguimiento.</p>${leadHead('Tus prendas')}${items}${sums}${leadHead('Dónde lo enviamos')}${where}<div style="padding-top:22px">${leadBtn('Ver mi pedido', site + '/#/account')}${leadBtn('Escribir por WhatsApp', 'https://wa.me/34621309048?text=' + encodeURIComponent('Hola, tengo el pedido ' + o.number + ' de Santoro.'), false)}</div>${leadHead('Si cambias de idea')}<p style="margin:6px 0 0">Tienes 14 días desde que lo recibes para devolverlo sin dar explicaciones. Quedan fuera las prendas con tus iniciales o hechas a tu medida. <a href="${esc(quit)}" style="color:${W};text-decoration:underline">Desistir del contrato aquí</a></p>`, houseSig(origin), `Este email confirma tu compra. Las condiciones que has aceptado están en <a href="${esc(site)}/#/legal/condiciones" style="color:${MUT}">las condiciones de venta</a>.`, false);
+  try { await sendTracked(env, origin, { from, to: o.email, name: s(a.firstName || o.email, 80), subject: `${test}Tu pedido Santoro ${o.number}`, html, track: { open: false, click: false } }); }
+  catch (e) { await env.DB.delete(once); return json({ error: 'mail', detail: e.message }, 502); }
+  // a notice for the house; if this one fails the client has already been told, so nothing is repeated
+  try {
+    const team = leadShell(origin, `Pedido ${esc(o.number)}`, `${test}${esc(money(o.total))}`, leadHead('Prendas') + items + sums + leadHead('Cliente') + leadRows([['Email', o.email]]) + where + `<div style="padding-top:22px">${leadBtn('Abrir en el ERP', 'https://santoro-erp.pages.dev/#classic/orders')}</div>`, '', '', false);
+    const msg = { subject: `${test}Pedido nuevo ${o.number} · ${money(o.total)}`, body: { contentType: 'HTML', content: team }, toRecipients: rcpt(env.SHOP_TO || 'contacto@hanifhawlader.com'), replyTo: rcpt(o.email) };
+    if (lc(from) !== allowed(env)) msg.from = { emailAddress: { address: from, name: 'Tienda Santoro' } };
+    await g(env, '/me/sendMail', { method: 'POST', body: JSON.stringify({ message: msg, saveToSentItems: false }) });
+  } catch (e) { /* the order is in the ERP anyway */ }
+  return json({ ok: true });
 }
 
 /* ---------------- router ---------------- */
@@ -556,6 +599,7 @@ export default {
       if (path === '/api/pedido' && req.method === 'POST') return webhook(req, env, origin);
       if (path === '/lead') return lead(req, env, origin, ctx);
       if (path === '/erp/mail') return erpMail(req, env, origin);
+      if (path === '/tienda/pedido') return shopOrder(req, env, origin);
       if (path === '/auth/login') {
         if (!env.CLIENT_ID || !env.TENANT_ID || !env.CLIENT_SECRET) return new Response('Faltan CLIENT_ID, TENANT_ID o CLIENT_SECRET en Settings → Variables and Secrets.', { status: 500 });
         const st = rid(); await kput(env, 'oauth:' + st, url.searchParams.get('app') ? 'app' : 1, { expirationTtl: 600 });
