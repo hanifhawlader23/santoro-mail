@@ -13,6 +13,7 @@
  *   ANTHROPIC_API_KEY (secreto, opcional) para respuestas con Claude
  *   AI_MODEL         (opcional) por defecto claude-haiku-5-5
  *   LEAD_TO / LEAD_FROM (opcional) destino y remitente de los avisos del formulario web, por defecto club@hanifhawlader.com
+ *   PORTAL_URL       (opcional) dirección del portal del cliente. Si está puesta, los emails llevan el botón «Ver mi prenda»
  *   ORDER_FROM       (opcional) remitente de los emails de marca, por defecto pedidos@hanifhawlader.com
  * Enlace KV (Bindings): nombre DB
  * Cron (Triggers): 0,10,20,30,40,50 * * * *  (cada 10 minutos)
@@ -81,6 +82,8 @@ function addTracking(html, id, origin, opts) {
 const rcpt = list => (Array.isArray(list) ? list : String(list || '').split(/[,;]\s*/)).map(s => s.trim()).filter(Boolean).map(a => ({ emailAddress: { address: a } }));
 
 /*__SIG_JS__*/
+/* papeles de Santoro en PDF: src/santoro-pdf.js, generado desde el ERP (repo smc, src/erp/pdf) */
+/*__PDF_JS__*/
 function sigServer(o, prefs, k) {
   const avv = (prefs.av || {})[k];
   return sigMarkup(((prefs.sigs || {})[k]) || {}, k, n => `${o}/brand/${n}?v=${BRANDV[n] || ''}`, avv ? `${o}/brand/avatar-${k}?v=${avv}` : null);
@@ -123,7 +126,7 @@ async function sendTracked(env, origin, m) {
   const tr = addTracking(html, id, origin, m.track || { open: true, click: true });
   const msg = { subject: m.subject || '', body: { contentType: 'HTML', content: tr.html }, toRecipients: rcpt(m.to), ccRecipients: rcpt(m.cc), bccRecipients: rcpt(m.bcc) };
   let atts = m.attachments; if (!atts && m.attKey) atts = await kget(env, m.attKey, []);
-  if (atts && atts.length) msg.attachments = atts.map(a => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.name, contentType: a.type || 'application/octet-stream', contentBytes: a.data }));
+  if (atts && atts.length) msg.attachments = atts.map(a => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.name, contentType: a.type || 'application/octet-stream', contentBytes: a.data, ...(a.cid ? { isInline: true, contentId: a.cid } : {}) }));
   const me = allowed(env);
   if (m.from && lc(m.from) !== me) msg.from = { emailAddress: { address: m.from } };
   await g(env, '/me/sendMail', { method: 'POST', body: JSON.stringify({ message: msg, saveToSentItems: true }) });
@@ -371,30 +374,45 @@ function leadCors(req) {
   return { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400', vary: 'origin' };
 }
 const LEAD_KIND = { club_quote: 'Solicitud de presupuesto', club_contact: 'Nuevo contacto', waitlist: 'Lista de espera 2027' };
-function leadShell(origin, kicker, title, inner, sig = '') {
+function leadShell(origin, kicker, title, inner, sig = '', legal = '') {
   const W = '#5B1A2C', C = '#F7F5E9', F = "'El Messiri',Georgia,serif";
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@400;600&display=swap" rel="stylesheet"></head><body style="margin:0;background:#EFEDE2;padding:24px 12px;font-family:${F}"><table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
-<table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:${C};font-family:${F};color:#1a1a1a;border-radius:10px;overflow:hidden">
-<tr><td style="background:${W};padding:28px 24px 20px;text-align:center"><img src="${origin}/brand/rider-cream.png" width="54" alt="Santoro" style="display:block;margin:0 auto"><div style="color:${C};font-size:13px;letter-spacing:6px;margin-top:10px">SANTORO CLUB</div></td></tr>
-<tr><td style="padding:30px 30px 10px"><div style="font-size:10px;letter-spacing:4px;color:#A63F58">${kicker}</div><div style="font-size:24px;line-height:1.3;margin:8px 0 6px;color:${W}">${title}</div></td></tr>
-<tr><td style="padding:0 30px 28px;font-size:14px;line-height:1.7">${inner}</td></tr>
-${sig ? `<tr><td style="padding:0 30px 30px;font-size:14px;line-height:1.6;color:#333">Un saludo,<div style="margin-top:12px">${sig}</div></td></tr>` : ''}
-<tr><td style="padding:20px;text-align:center;font-size:11px;letter-spacing:2px;color:#8a7f80;border-top:1px solid #e5d8db">SANTORO · CANTABRIA · ESPAÑA<br><span style="letter-spacing:0">club@hanifhawlader.com · +34 604 376 047</span></td></tr>
+  // the same paper as the PDFs: cream, the rider on top and the Doble S in the four corners
+  const ss = `<img src="${origin}/brand/ss-wine.png" width="17" height="17" alt="" style="display:block">`;
+  const edge = a => `<tr><td style="padding:${a === 'top' ? '16px 16px 0' : '0 16px 16px'}"><table width="100%" cellpadding="0" cellspacing="0"><tr><td width="17">${ss}</td><td style="padding:0 0 0 8px"><div style="width:72px;height:1px;background:${W};font-size:0;line-height:0">&nbsp;</div></td><td align="right" style="padding:0 8px 0 0"><div style="width:72px;height:1px;background:${W};font-size:0;line-height:0;margin-left:auto">&nbsp;</div></td><td width="17">${ss}</td></tr></table></td></tr>`;
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><link href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@400;600&display=swap" rel="stylesheet"></head><body style="margin:0;background:#ECE8D8;padding:20px 10px;font-family:${F}"><table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:${C};font-family:${F};color:#110D0E">
+${edge('top')}
+<tr><td style="padding:10px 24px 22px;text-align:center"><img src="${origin}/brand/rider-wine.png" width="62" alt="" style="display:block;margin:0 auto"><div style="color:${W};font-size:19px;font-weight:600;letter-spacing:7px;margin:10px 0 0 7px">SANTORO</div><div style="color:${W};font-size:11px;letter-spacing:2px;margin-top:2px">Club</div></td></tr>
+<tr><td style="padding:6px 30px 0"><div style="font-size:26px;line-height:1.25;color:#110D0E">${title}</div>${kicker ? `<div style="font-size:13px;color:#5C534A;margin-top:4px">${kicker}</div>` : ''}<div style="height:1px;background:${W};margin:16px 0 0;font-size:0;line-height:0">&nbsp;</div></td></tr>
+<tr><td style="padding:18px 30px 26px;font-size:15px;line-height:1.65">${inner}</td></tr>
+${sig ? `<tr><td style="padding:0 30px 26px;font-size:15px;line-height:1.6">Un saludo,<div style="margin-top:12px">${sig}</div></td></tr>` : ''}
+<tr><td style="padding:4px 34px 14px;text-align:center;font-size:10.5px;line-height:1.55;color:#5C534A">${legal ? legal + '<br>' : ''}Santoro Club, de Hanif Hawlader. Calle San Camilo, 12, 39600 Maliaño, Cantabria.<br>club@hanifhawlader.com, +34 604 376 047</td></tr>
+${edge('bottom')}
 </table></td></tr></table></body></html>`;
 }
 function leadBtn(label, url, solid = true) {
   const W = '#5B1A2C', C = '#F7F5E9';
-  return `<a href="${esc(url)}" style="display:inline-block;margin:4px 6px 4px 0;background:${solid ? W : C};color:${solid ? C : W};border:1px solid ${W};text-decoration:none;font-size:11px;letter-spacing:3px;padding:12px 22px;border-radius:6px">${label}</a>`;
+  return `<a href="${esc(url)}" style="display:inline-block;margin:4px 6px 4px 0;background:${solid ? W : C};color:${solid ? C : W};border:1px solid ${W};text-decoration:none;font-size:14px;padding:11px 22px;border-radius:10px">${label}</a>`;
 }
 function leadRows(rows) {
-  return `<table width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;font-size:13.5px;border-top:1px solid #e5d8db">${rows.map(([k, v]) => `<tr><td valign="top" style="padding:9px 12px 9px 0;width:38%;color:#7A2A3F;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;border-bottom:1px solid #e5d8db">${esc(k)}</td><td valign="top" style="padding:9px 0;border-bottom:1px solid #e5d8db;white-space:pre-wrap">${esc(v)}</td></tr>`).join('')}</table>`;
+  return `<table width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 18px;font-size:14px">${rows.map(([k, v]) => `<tr><td valign="top" style="padding:8px 12px 8px 0;width:36%;color:#5C534A;border-bottom:1px solid #DDD6C2">${esc(k)}</td><td valign="top" style="padding:8px 0;border-bottom:1px solid #DDD6C2;font-weight:600;white-space:pre-wrap">${esc(v)}</td></tr>`).join('')}</table>`;
 }
+const leadHead = t => `<div style="font-size:17px;font-weight:600;color:#5B1A2C;margin:20px 0 0">${esc(t)}</div>`;
+const leadPic = (cid, alt) => `<img src="cid:${cid}" width="540" alt="${esc(alt)}" style="display:block;width:100%;max-width:540px;height:auto;background:#ECE8D8;margin:0 0 10px">`;
+/* una foto que llega de fuera: solo JPEG de verdad y de tamaño razonable */
+function jpegIn(v, max = 260000) {
+  const m = typeof v === 'string' && v.length < max * 1.4 && v.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/]+=*)$/); if (!m) return null;
+  try { const bin = Uint8Array.from(atob(m[1]), c => c.charCodeAt(0)), im = bin.length <= max && SANTORO_PDF.pdfImage(bin); return im && im.w <= 2400 && im.h <= 2400 ? { data: m[1], bin } : null; } catch (e) { return null; }
+}
+function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); }
+/* cuenta con tope por día: true si todavía cabe uno más */
+async function under(env, key, max, ttl = 86400) { const n = +(await env.DB.get(key) || 0); if (n >= max) return false; await env.DB.put(key, String(n + 1), { expirationTtl: ttl }); return true; }
 function leadPhone(p) { let n = String(p || '').replace(/[^\d+]/g, ''); if (!n) return ''; if (n.startsWith('+')) n = n.slice(1); else if (n.startsWith('00')) n = n.slice(2); else if (n.length === 9) n = '34' + n; return n; }
 async function lead(req, env, origin, ctx) {
   const cors = leadCors(req);
   if (req.method === 'OPTIONS') return new Response(null, { status: cors ? 204 : 403, headers: cors || {} });
   if (!cors) return json({ error: 'origin' }, 403);
-  const raw = await req.text(); if (raw.length > 20000) return json({ error: 'too_large' }, 413, cors);
+  const raw = await req.text(); if (raw.length > 760000) return json({ error: 'too_large' }, 413, cors);
   let d; try { d = JSON.parse(raw); } catch { return json({ error: 'bad_json' }, 400, cors); }
   if (d.website || d._gotcha) return json({ ok: true }, 200, cors);            // honeypot: bots fill hidden fields
   const s = (v, n = 300) => String(v == null ? '' : v).trim().slice(0, n);
@@ -409,34 +427,87 @@ async function lead(req, env, origin, ctx) {
   const det = d.details && typeof d.details === 'object' ? Object.entries(d.details).slice(0, 30).map(([k, v]) => [s(k, 60), s(v, 1500)]).filter(r => r[1]) : [];
   const who = company || name || email, first = (name || '').split(' ')[0];
   const to = env.LEAD_TO || 'club@hanifhawlader.com', from = env.LEAD_FROM || 'club@hanifhawlader.com';
+  // the garment as the client left it: front and back, and the two sides
+  const pics = d.images && typeof d.images === 'object' ? d.images : {}, front = jpegIn(pics.front), sides = front && jpegIn(pics.sides);
+  const own = k => det.find(r => lc(r[0]) === k), garment = (own('prenda') || [])[1] || '', code = (own('código') || [])[1] || '', qty = (own('cantidad aproximada') || [])[1] || '';
+  const spec = det.filter(r => !/^(tipo|prenda|código|cantidad aproximada)$/i.test(r[0])), message = s(d.message, 3000);
+  const inline = [front && { name: 'prenda.jpg', type: 'image/jpeg', data: front.data, cid: 'prenda' }, sides && { name: 'lados.jpg', type: 'image/jpeg', data: sides.data, cid: 'lados' }].filter(Boolean);
+  const made = !!garment && !!(front || code), drawing = (front ? leadPic('prenda', (garment || 'Tu prenda') + ', delante y detrás') : '') + (sides ? leadPic('lados', 'Los dos lados') : '');
+  let pdf = [];
+  if (made) try { pdf = [{ name: `Santoro-Solicitud-${ref.replace(/[^\w-]/g, '')}.pdf`, type: 'application/pdf', data: b64(SANTORO_PDF.requestPdf({ reference: ref, name: name || email, company, email, phone, garment, code, qty, specs: spec, message, front: front && front.bin, sides: sides && sides.bin })) }]; } catch (e) { pdf = []; }
+  const asked = [garment && ['Prenda', garment], code && ['Código', code], qty && ['Cantidad', qty], ...spec].filter(Boolean);
   // 1 · notice to the team
-  const rows = [['Referencia', ref], ['Nombre', name || '-'], ['Club / empresa', company || '-'], ['Email', email], ['Teléfono', phone || '-']];
-  if (d.service) rows.push(['Servicio', s(d.service)]);
-  if (d.collection) rows.push(['Colección', s(d.collection)]);
+  const people = [['Nombre', name || '-'], ['Club o empresa', company || '-'], ['Email', email], ['Teléfono', phone || '-']];
+  if (d.service) people.push(['Servicio', s(d.service)]);
+  if (d.collection) people.push(['Colección', s(d.collection)]);
   const itemsTxt = items.map(([nm, q, r]) => (q ? q + ' × ' : '') + nm + (r ? ' (' + r + ')' : '')).join('\n');
-  if (itemsTxt) rows.push(['Prendas', itemsTxt]);
-  det.forEach(r => rows.push(r));
-  if (d.message) rows.push(['Mensaje', s(d.message, 3000)]);
-  rows.push(['Privacidad', d.consentPrivacy ? 'Aceptada' : 'No'], ['Ofertas por email', d.consentMarketing ? 'Sí' : 'No']);
+  people.push(['Privacidad', d.consentPrivacy ? 'Aceptada' : 'No'], ['Ofertas por email', d.consentMarketing ? 'Sí' : 'No']);
   const wa = leadPhone(phone);
-  const reply = `mailto:${email}?subject=${encodeURIComponent('Santoro Club · ' + ref)}&body=${encodeURIComponent('Hola ' + (first || '') + ',\n\n')}`;
-  const team = leadShell(origin, LEAD_KIND[type].toUpperCase() + ' · ' + esc(ref), esc(who), leadRows(rows) + `<p style="margin:18px 0 0">${leadBtn('RESPONDER', reply)}${wa ? leadBtn('WHATSAPP', 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola ' + (first || '') + ', soy Hanif de Santoro Club. Te escribo por tu solicitud ' + ref + '.'), false) : ''}</p>`);
-  const msg = { subject: `Santoro Club · ${LEAD_KIND[type]} · ${who} · ${ref}`, body: { contentType: 'HTML', content: team }, toRecipients: rcpt(to), replyTo: rcpt(email) };
+  const reply = `mailto:${email}?subject=${encodeURIComponent('Santoro Club, solicitud ' + ref)}&body=${encodeURIComponent('Hola ' + (first || '') + ',\n\n')}`;
+  const team = leadShell(origin, `${LEAD_KIND[type]}, ${esc(ref)}`, esc(who), drawing + (asked.length || itemsTxt ? leadHead('Lo que ha elegido') + leadRows([...(itemsTxt ? [['Prendas', itemsTxt]] : []), ...asked]) : '') + (message ? leadHead('Su mensaje') + `<p style="margin:6px 0 18px;white-space:pre-wrap">${esc(message)}</p>` : '') + leadHead('Quién es') + leadRows(people) + `<p style="margin:18px 0 0">${leadBtn('Responder', reply)}${wa ? leadBtn('WhatsApp', 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola ' + (first || '') + ', soy Hanif de Santoro Club. Te escribo por tu solicitud ' + ref + '.'), false) : ''}</p>`);
+  const files = [...inline, ...pdf].map(a => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.name, contentType: a.type, contentBytes: a.data, ...(a.cid ? { isInline: true, contentId: a.cid } : {}) }));
+  const msg = { subject: `Santoro Club · ${made ? garment : LEAD_KIND[type]} · ${who} · ${ref}`, body: { contentType: 'HTML', content: team }, toRecipients: rcpt(to), replyTo: rcpt(email), ...(files.length ? { attachments: files } : {}) };
   if (lc(from) !== allowed(env)) msg.from = { emailAddress: { address: from, name: 'Web Santoro' } };
   try { await g(env, '/me/sendMail', { method: 'POST', body: JSON.stringify({ message: msg, saveToSentItems: false }) }); }
   catch (e) { return json({ error: 'mail', detail: e.message }, 502, cors); }
-  // 2 · confirmation to the customer (only for real requests, not the waitlist)
-  if (type !== 'waitlist') {
-    const list = itemsTxt ? leadRows(items.map(([nm, q]) => [q ? q + ' uds' : '—', nm])) : '';
+  // 2 · confirmation to the customer (only for real requests, not the waitlist). Anyone can type any address in a form,
+  // so the same person never gets more than 4 a day and the whole site never sends more than 150.
+  if (type !== 'waitlist' && await under(env, 'rl:cust:' + email, 4) && await under(env, 'rl:cust-all:' + new Date().toISOString().slice(0, 10), 150, 172800)) {
     const steps = [['1', 'Te escribimos en menos de 24 h laborables para concretar.'], ['2', 'Diseño 3D de tus prendas, gratis, en 48 h.'], ['3', 'Muestra física si la quieres, desde 5 días laborables.'], ['4', 'Producción y entrega a tu club o negocio.']];
-    const stepsHtml = `<table cellpadding="0" cellspacing="0" style="margin:16px 0">${steps.map(([n2, t]) => `<tr><td valign="top" style="padding:5px 12px 5px 0"><span style="display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;background:#5B1A2C;color:#F7F5E9;font-size:12px">${n2}</span></td><td style="padding:5px 0;font-size:13.5px">${t}</td></tr>`).join('')}</table>`;
+    const stepsHtml = `<table cellpadding="0" cellspacing="0" style="margin:8px 0 14px">${steps.map(([n2, t]) => `<tr><td valign="top" style="padding:5px 12px 5px 0;color:#5B1A2C;font-weight:600">${n2}</td><td style="padding:5px 0;font-size:14px">${t}</td></tr>`).join('')}</table>`;
     const prefs = await kget(env, 'prefs', {});
     const sig = sigServer(origin, prefs, 'santoro');
-    const cust = leadShell(origin, 'SOLICITUD RECIBIDA · ' + esc(ref), `Gracias${first ? ', ' + esc(first) : ''}.`, `<p style="margin:0 0 6px;color:#444">Hemos recibido tu solicitud. Guarda la referencia <b style="color:#5B1A2C">${esc(ref)}</b> por si nos escribes.</p>${list}${stepsHtml}<p style="margin:18px 0 0">${leadBtn('WHATSAPP', 'https://wa.me/34604376047?text=' + encodeURIComponent('Hola, tengo la solicitud ' + ref + ' de Santoro Club.'))}${leadBtn('RESPONDER', 'mailto:club@hanifhawlader.com?subject=' + encodeURIComponent('Solicitud ' + ref), false)}</p><p style="margin:22px 0 0;font-size:11.5px;color:#8a7f80">Has recibido este email porque has pedido presupuesto en la web de Santoro. Si no has sido tú, ignóralo.</p>`, sig);
-    ctx.waitUntil(sendTracked(env, origin, { from, to: email, name: name || email, subject: `Santoro Club · Hemos recibido tu solicitud ${ref}`, html: cust, track: { open: true, click: false } }).catch(() => {}));
+    const portal = env.PORTAL_URL && made ? leadBtn('Ver mi prenda en mi espacio', env.PORTAL_URL) : '';
+    const cust = leadShell(origin, `Solicitud ${esc(ref)}`, `Gracias${first ? ', ' + esc(first) : ''}`, `<p style="margin:0 0 16px">${made ? 'Hemos recibido tu prenda tal como la has configurado. Esto es lo que nos has pedido:' : 'Hemos recibido tu solicitud.'}</p>${drawing}${itemsTxt ? leadHead('Tus prendas') + leadRows(items.map(([nm, q]) => [nm, q ? q + ' uds' : ''])) : ''}${asked.length ? leadHead(made ? garment : 'Tu solicitud') + leadRows(made ? asked.slice(1) : asked) : ''}${message ? leadHead('Tu mensaje') + `<p style="margin:6px 0 18px;white-space:pre-wrap">${esc(message)}</p>` : ''}${leadHead('Qué pasa ahora')}${stepsHtml}<p style="margin:18px 0 0">${portal}${leadBtn('Escribir por WhatsApp', 'https://wa.me/34604376047?text=' + encodeURIComponent('Hola, tengo la solicitud ' + ref + ' de Santoro Club.'), !portal)}${leadBtn('Responder', 'mailto:club@hanifhawlader.com?subject=' + encodeURIComponent('Solicitud ' + ref), false)}</p>`, sig, 'Has recibido este email porque has hecho una solicitud en la web de Santoro Club. Si no has sido tú, ignóralo. No es un presupuesto ni te compromete a comprar.');
+    ctx.waitUntil(sendTracked(env, origin, { from, to: email, name: name || email, subject: made ? `Tu ${lc(garment)} Santoro, solicitud ${ref}` : `Hemos recibido tu solicitud ${ref}, Santoro Club`, html: cust, track: { open: true, click: false }, attachments: [...inline, ...pdf] }).catch(() => {}));
   }
   ctx.waitUntil((async () => { const log = await kget(env, 'alog', []); log.unshift({ t: new Date().toISOString(), r: 'lead', txt: `Web · ${LEAD_KIND[type]} → ${who} (${ref})` }); await kput(env, 'alog', log.slice(0, 60)); })());
   return json({ ok: true, ref }, 200, cors);
+}
+
+/* ---------------- emails del ERP de Santoro Club (con el PDF adjunto) ----------------
+ * No hay ninguna clave que guardar: el ERP manda el pase de Google con el que Hanif ha entrado, y aquí se
+ * comprueba su firma con las claves públicas de Google. Solo valen los emails de administrador. */
+const ERP_ORIGINS = [/^https:\/\/([a-z0-9-]+\.)?santoro-erp\.pages\.dev$/];
+const ERP_PROJECT = 'gen-lang-client-0690156638', ERP_ADMINS = ['admin@hawlader.eu', 'contacto@hanifhawlader.com'];
+let JWKS = { at: 0, keys: [] };
+const ub64 = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function erpUser(token) {
+  try {
+    const [h, p, sg, extra] = String(token || '').split('.'); if (!sg || extra !== undefined) return null;
+    const head = JSON.parse(new TextDecoder().decode(ub64(h))), c = JSON.parse(new TextDecoder().decode(ub64(p))), t = Date.now() / 1000;
+    if (head.alg !== 'RS256' || !head.kid) return null;
+    if (c.aud !== ERP_PROJECT || c.iss !== 'https://securetoken.google.com/' + ERP_PROJECT || !c.sub || !(c.exp > t) || !(c.iat <= t + 300)) return null;
+    if (c.email_verified !== true || !ERP_ADMINS.includes(lc(c.email))) return null;
+    if (Date.now() - JWKS.at > 36e5 || !JWKS.keys.some(k => k.kid === head.kid)) { const r = await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'); if (!r.ok) return null; JWKS = { at: Date.now(), keys: (await r.json()).keys || [] }; }
+    const jwk = JWKS.keys.find(k => k.kid === head.kid); if (!jwk) return null;
+    const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, ub64(sg), new TextEncoder().encode(h + '.' + p)) ? lc(c.email) : null;
+  } catch (e) { return null; }
+}
+async function erpMail(req, env, origin) {
+  const o = req.headers.get('origin') || '', okO = ERP_ORIGINS.some(r => r.test(o));
+  const cors = okO ? { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400', vary: 'origin' } : {};
+  if (req.method === 'OPTIONS') return new Response(null, { status: okO ? 204 : 403, headers: cors });
+  if (!okO || req.method !== 'POST') return json({ error: 'origin' }, 403, cors);
+  const user = await erpUser((req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')); if (!user) return json({ error: 'login' }, 401, cors);
+  const raw = await req.text(); if (raw.length > 3600000) return json({ error: 'too_large' }, 413, cors);
+  let d; try { d = JSON.parse(raw); } catch { return json({ error: 'bad_json' }, 400, cors); }
+  const s = (v, n = 300) => String(v == null ? '' : v).trim().slice(0, n), to = lc(s(d.to, 160));
+  if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/.test(to)) return json({ error: 'email' }, 400, cors);
+  // the same automatic email never leaves twice, even with the ERP open in two places
+  const once = s(d.once, 120); if (once && await env.DB.get('erp:once:' + once)) return json({ ok: true, already: true }, 200, cors);
+  if (!await under(env, 'rl:erp:' + new Date().toISOString().slice(0, 10), 300, 172800)) return json({ error: 'rate' }, 429, cors);
+  const files = (Array.isArray(d.files) ? d.files : []).slice(0, 4).map(f => ({ name: s(f && f.name, 120).replace(/[^\w.\- ]/g, '') || 'Santoro.pdf', type: 'application/pdf', data: s(f && f.data, 3400000) })).filter(f => /^JVBERi0[A-Za-z0-9+/]+=*$/.test(f.data)); // only real PDFs
+  const front = jpegIn(d.image), inline = front ? [{ name: 'prenda.jpg', type: 'image/jpeg', data: front.data, cid: 'prenda' }] : [];
+  const rows = (Array.isArray(d.rows) ? d.rows : []).slice(0, 30).map(r => [s(r && r[0], 80), s(r && r[1], 600)]).filter(r => r[1]);
+  const b = d.button && /^https:\/\/([a-z0-9-]+\.)*(santoro-erp\.pages\.dev|hanifhawlader\.com)\//.test(s(d.button.url, 400)) ? leadBtn(esc(s(d.button.label, 60)), s(d.button.url, 400)) : '';
+  const prefs = await kget(env, 'prefs', {});
+  const html = leadShell(origin, esc(s(d.sub, 160)), esc(s(d.title, 160)), s(d.text, 6000).split(/\n{2,}/).map(p => `<p style="margin:0 0 14px;white-space:pre-wrap">${esc(p)}</p>`).join('') + (front ? leadPic('prenda', 'Tu prenda, delante y detrás') : '') + (rows.length ? leadRows(rows) : '') + (b ? `<p style="margin:14px 0 0">${b}</p>` : ''), sigServer(origin, prefs, 'santoro'), esc(s(d.legal, 700)));
+  if (once) await env.DB.put('erp:once:' + once, '1', { expirationTtl: 60 * 60 * 24 * 90 });
+  try { await sendTracked(env, origin, { from: env.LEAD_FROM || 'club@hanifhawlader.com', to, name: s(d.name, 120) || to, subject: s(d.subject, 200) || 'Santoro Club', html, text: s(d.text, 2000), track: { open: true, click: false }, attachments: [...inline, ...files] }); }
+  catch (e) { if (once) await env.DB.delete('erp:once:' + once); return json({ error: 'mail', detail: e.message }, 502, cors); }
+  return json({ ok: true }, 200, cors);
 }
 
 /* ---------------- router ---------------- */
@@ -468,6 +539,7 @@ export default {
       if (path === '/manifest.json') return json({ name: 'Santoro Mail', short_name: 'Santoro', start_url: '/', display: 'standalone', background_color: '#F7F5E9', theme_color: '#5B1A2C', icons: [{ src: '/brand/rider-wine.png', sizes: '176x165', type: 'image/png' }] });
       if (path === '/api/pedido' && req.method === 'POST') return webhook(req, env, origin);
       if (path === '/lead') return lead(req, env, origin, ctx);
+      if (path === '/erp/mail') return erpMail(req, env, origin);
       if (path === '/auth/login') {
         if (!env.CLIENT_ID || !env.TENANT_ID || !env.CLIENT_SECRET) return new Response('Faltan CLIENT_ID, TENANT_ID o CLIENT_SECRET en Settings → Variables and Secrets.', { status: 500 });
         const st = rid(); await kput(env, 'oauth:' + st, url.searchParams.get('app') ? 'app' : 1, { expirationTtl: 600 });

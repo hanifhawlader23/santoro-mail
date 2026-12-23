@@ -12,5 +12,5 @@ BUILD=hashlib.md5((r('app.html')+r('live.js')+SIGJS).encode()).hexdigest()[:10]
 i=html.index('<script>\n/* ================= i18n'); html=html[:i]+f'<script>window.__LIVE__=true;window.__BUILD="{BUILD}"</script>\n'+html[i:]
 j=html.rindex('</script>')+len('</script>'); html=html[:j]+'\n<script>\n'+r('live.js')+'\n</script>'+html[j:]
 b64=lambda p:json.dumps(base64.b64encode(open('src/'+p,'rb').read()).decode())
-w=r('worker.tpl.js').replace('__BUILD__',BUILD,1).replace('__HTML__',json.dumps(html,ensure_ascii=False),1).replace('__PNG_WINE__',b64('rider-wine.png'),1).replace('__PNG_CREAM__',b64('rider-cream.png'),1).replace('/*__SIG_JS__*/',SIGJS,1).replace('__BRAND_FILES__',json.dumps({f:base64.b64encode(open('src/brand/'+f,'rb').read()).decode() for f in sorted(os.listdir('src/brand'))}),1)
+w=r('worker.tpl.js').replace('__BUILD__',BUILD,1).replace('__HTML__',json.dumps(html,ensure_ascii=False),1).replace('__PNG_WINE__',b64('rider-wine.png'),1).replace('__PNG_CREAM__',b64('rider-cream.png'),1).replace('/*__SIG_JS__*/',SIGJS,1).replace('/*__PDF_JS__*/',r('santoro-pdf.js'),1).replace('__BRAND_FILES__',json.dumps({f:base64.b64encode(open('src/brand/'+f,'rb').read()).decode() for f in sorted(os.listdir('src/brand'))}),1)
 open('worker.js','w').write(w); print('worker.js', len(w))

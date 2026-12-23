@@ -1,0 +1,44 @@
+// node --test "tests/*.test.mjs"   (sin red: Microsoft y Google están simulados)
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sm-')), 'w.mjs'); fs.copyFileSync(new URL('../worker.js', import.meta.url), tmp);
+const worker = (await import(tmp)).default; const OUT = process.env.OUT;
+const { subtle } = globalThis.crypto; const pair = await subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']); const other = await subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+const jwk = { ...(await subtle.exportKey('jwk', pair.publicKey)), kid: 'k1' }; const u = b => Buffer.from(b).toString('base64url');
+const token = async (over = {}, head = {}, key = pair.privateKey) => { const t = Math.floor(Date.now() / 1000); const a = u(JSON.stringify({ alg: 'RS256', kid: 'k1', ...head })) + '.' + u(JSON.stringify({ aud: 'gen-lang-client-0690156638', iss: 'https://securetoken.google.com/gen-lang-client-0690156638', sub: 'x', iat: t, exp: t + 600, email: 'admin@hawlader.eu', email_verified: true, ...over })); return a + '.' + u(await subtle.sign('RSASSA-PKCS1-v1_5', key, Buffer.from(a))); };
+let sent = [];
+globalThis.fetch = async (url, o = {}) => { url = String(url); if (url.includes('graph.microsoft.com')) { sent.push(JSON.parse(o.body).message); return new Response(null, { status: 202 }); } if (url.includes('googleapis.com/service_accounts')) return Response.json({ keys: [jwk] }); throw new Error('red: ' + url); };
+const mk = (extra = {}) => { const m = new Map([['tok', JSON.stringify({ access: 'a', refresh: 'r', exp: 9e9 })]]); return { DB: { get: async k => m.get(k) ?? null, put: async (k, v) => void m.set(k, v), delete: async k => void m.delete(k), getWithMetadata: async () => null }, ...extra }; };
+const call = async (env, p, body, h = {}) => { const jobs = []; const r = await worker.fetch(new Request('https://mail.test' + p, { method: 'POST', body: JSON.stringify(body), headers: { origin: 'https://santoro-la-maison.vercel.app', 'cf-connecting-ip': '1.1.1.1', ...h } }), env, { waitUntil: j => jobs.push(j) }); await Promise.all(jobs); return r; };
+const jpg = 'data:image/jpeg;base64,' + fs.readFileSync(new URL('./prenda.jpg', import.meta.url)).toString('base64');
+const lados = 'data:image/jpeg;base64,' + fs.readFileSync(new URL('./lados.jpg', import.meta.url)).toString('base64');
+const lead = { type: 'club_quote', name: 'Marta Solana', company: 'CD Ribera', email: 'marta@cdribera.example', phone: '600000000', reference: 'SC-9K1MTQ', service: 'Configurador: configuración enviada', message: 'La queremos en verde con el escudo bordado en el pecho.', consentPrivacy: true, details: { Tipo: 'Configurador: configuración enviada', Prenda: 'Sudadera', 'Código': 'SUD-CAP-RIB-RIB', Cuello: 'Capucha doble', 'Puño': 'Canalé', Bajo: 'Canalé', Bolsillo: 'Sin bolsillo', 'Tipo de tela': 'Lisa', 'Cantidad aproximada': '24' }, images: { front: jpg, sides: lados } };
+const dump = (n, m) => { if (!OUT) return; let h = m.body.content; for (const a of m.attachments || []) { if (a.contentId) h = h.replaceAll('cid:' + a.contentId, 'data:image/jpeg;base64,' + a.contentBytes); else fs.writeFileSync(`${OUT}/${n}.pdf`, Buffer.from(a.contentBytes, 'base64')); } fs.writeFileSync(`${OUT}/${n}.html`, h); };
+
+test('a configured garment reaches Hanif and the client with its picture, every detail and the PDF', async () => {
+  sent = []; const r = await call(mk({ PORTAL_URL: 'https://santoro-erp.pages.dev/?portal' }), '/lead', lead); assert.equal(r.status, 200); assert.equal(sent.length, 2);
+  const [team, cust] = sent; dump('equipo', team); dump('cliente', cust);
+  assert.equal(team.toRecipients[0].emailAddress.address, 'club@hanifhawlader.com'); assert.equal(cust.toRecipients[0].emailAddress.address, 'marta@cdribera.example');
+  for (const m of sent) {
+    assert.ok(m.body.content.includes('cid:prenda') && m.body.content.includes('cid:lados')); for (const w of ['Sudadera', 'Capucha doble', 'SUD-CAP-RIB-RIB', '24', 'escudo bordado']) assert.ok(m.body.content.includes(w), w);
+    const [a, b, pdf] = m.attachments; assert.equal(a.contentId, 'prenda'); assert.ok(a.isInline && b.isInline); assert.equal(pdf.name, 'Santoro-Solicitud-SC-9K1MTQ.pdf'); assert.ok(Buffer.from(pdf.contentBytes, 'base64').toString('latin1').startsWith('%PDF-1.7'));
+  }
+  assert.ok(cust.body.content.includes('santoro-erp.pages.dev/?portal'));
+});
+test('a picture that is not a JPEG is left out and the request still arrives', async () => {
+  for (const front of ['data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,' + Buffer.from('<script>').toString('base64'), 'https://x.example/a.jpg', { a: 1 }]) { sent = []; const r = await call(mk(), '/lead', { ...lead, images: { front } }); assert.equal(r.status, 200); assert.equal(sent.length, 2); assert.ok(!sent[0].body.content.includes('cid:')); assert.equal(sent[1].attachments.length, 1); }
+});
+test('what is typed in the form cannot become code in the email', async () => { sent = []; const bad = '<img src=x onerror=1>'; await call(mk(), '/lead', { ...lead, name: bad, company: bad, message: bad, details: { Prenda: bad, 'Código': bad, [bad]: bad } }); for (const m of sent) assert.ok(!m.body.content.includes('<img src=x')); });
+test('an old request without pictures works as before', async () => { sent = []; const { images, ...old } = lead; assert.equal((await call(mk(), '/lead', { ...old, details: { Unidades: '20' }, items: [{ name: 'Polo', qty: 20 }], type: 'club_contact' })).status, 200); assert.equal(sent.length, 2); assert.ok(sent[1].body.content.includes('Polo')); sent = []; await call(mk(), '/lead', { type: 'waitlist', email: 'a@b.example' }); assert.equal(sent.length, 1); });
+test('nobody can use the form to flood another person', async () => { const env = mk(); sent = []; for (let i = 0; i < 7; i++) await call(env, '/lead', lead, { 'cf-connecting-ip': '9.9.9.' + i }); assert.equal(sent.filter(m => m.toRecipients[0].emailAddress.address === lead.email).length, 4); assert.equal(sent.length, 11); });
+test('other websites are refused', async () => { assert.equal((await call(mk(), '/lead', lead, { origin: 'https://evil.example' })).status, 403); });
+
+const E = { origin: 'https://santoro-erp.pages.dev' }; const mail = { to: 'marta@cdribera.example', name: 'Marta', subject: 'Tu pedido está confirmado', title: 'Tu pedido está confirmado', sub: 'Pedido SC-1', text: 'Hola Marta,\n\nYa está todo listo.', rows: [['Total', '969,81 €']], button: { label: 'Ver mi pedido', url: 'https://santoro-erp.pages.dev/?portal' }, files: [{ name: 'Santoro-Confirmacion.pdf', data: Buffer.from('%PDF-1.7\nprueba').toString('base64') }, { name: 'x.exe', data: 'TVqQAAMA' }], image: jpg, once: 'o1-confirmacion' };
+test('the ERP sends an email with its PDF only with a real admin pass', async () => {
+  const env = mk(); sent = []; const ok = await call(env, '/erp/mail', mail, { ...E, authorization: 'Bearer ' + await token() }); assert.equal(ok.status, 200); assert.equal(sent.length, 1); dump('erp', sent[0]);
+  assert.deepEqual(sent[0].attachments.map(a => a.name), ['prenda.jpg', 'Santoro-Confirmacion.pdf']); assert.equal(sent[0].from.emailAddress.address, 'club@hanifhawlader.com');
+  assert.ok((await (await call(env, '/erp/mail', mail, { ...E, authorization: 'Bearer ' + await token() })).json()).already); assert.equal(sent.length, 1);
+  const bad = [undefined, 'x.y.z', await token({ email: 'otro@x.example' }), await token({ email_verified: false }), await token({ exp: 1 }), await token({ aud: 'otro' }), await token({ iss: 'https://securetoken.google.com/otro' }), await token({}, { alg: 'none' }), await token({}, { kid: 'k2' }), await token({}, {}, other.privateKey)];
+  for (const b of bad) assert.equal((await call(mk(), '/erp/mail', mail, { ...E, ...(b ? { authorization: 'Bearer ' + b } : {}) })).status, 401); assert.equal(sent.length, 1);
+  assert.equal((await call(mk(), '/erp/mail', mail, { origin: 'https://evil.example', authorization: 'Bearer ' + await token() })).status, 403);
+  sent = []; await call(mk(), '/erp/mail', { ...mail, once: '', button: { label: 'x', url: 'https://evil.example/' } }, { ...E, authorization: 'Bearer ' + await token() }); assert.ok(!sent[0].body.content.includes('evil.example'));
+});
