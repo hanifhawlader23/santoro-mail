@@ -47,6 +47,6 @@ test('a reference of any length never hangs the PDF', () => {
   const src = fs.readFileSync(new URL('../src/santoro-pdf.js', import.meta.url), 'utf8');
   const pdf = new Function(src + ';return SANTORO_PDF')();
   const long = 'X'.repeat(3000);
-  const b = pdf.requestPdf({ reference: long, name: long, email: 'a@b.example', product: long, code: long, qty: long, details: { Cuello: long }, message: long });
+  const b = pdf.requestPdf({ reference: long, name: long, email: 'a@b.example', garment: long, code: long, qty: long, specs: [['Cuello', long]], message: long });
   assert.ok(b.length > 1000);
 });
