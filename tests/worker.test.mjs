@@ -60,3 +60,9 @@ test('the pictures inside an email are visible in his own mail app', async () =>
   finally { globalThis.fetch = old; }
 });
 test('no email depends on spaces of the code: Outlook rewrites them', async () => { sent = []; await call(mk(), '/lead', { ...lead, message: 'uno\ndos' }); for (const m of sent) { assert.ok(!m.body.content.includes('pre-wrap')); assert.ok(m.body.content.includes('uno<br>dos')); assert.ok(!/604 ?376/.test(m.body.content)); } });
+test("during the move the pass of Santoro's own project works too, but never a mix of the two", async () => {
+  const iss = p => 'https://securetoken.google.com/' + p, own = 'santoro-maison', go = async t => (await call(mk(), '/erp/mail', mail, { ...E, authorization: 'Bearer ' + t })).status;
+  assert.equal(await go(await token({ aud: own, iss: iss(own) })), 200);
+  assert.equal(await go(await token({ aud: own })), 401); assert.equal(await go(await token({ iss: iss(own) })), 401);
+  assert.equal(await go(await token({ aud: own, iss: iss(own), email: 'otro@x.example' })), 401);
+});
