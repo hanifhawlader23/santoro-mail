@@ -50,3 +50,13 @@ test('a reference of any length never hangs the PDF', () => {
   const b = pdf.requestPdf({ reference: long, name: long, email: 'a@b.example', garment: long, code: long, qty: long, specs: [['Cuello', long]], message: long });
   assert.ok(b.length > 1000);
 });
+
+test('the pictures inside an email are visible in his own mail app', async () => {
+  const env = mk(); await env.DB.put('sess:abc', JSON.stringify({ email: 'x' })); const old = globalThis.fetch, asked = [];
+  globalThis.fetch = async url => { url = String(url); asked.push(url); if (/attachments\/a1$/.test(url)) return Response.json({ id: 'a1', contentType: 'image/jpeg', contentId: 'prenda', contentBytes: 'QUJD' });
+    if (url.includes('/attachments?')) return Response.json({ value: [{ id: 'a1', name: 'prenda.jpg', contentType: 'image/jpeg', size: 9, isInline: true }, { id: 'p1', name: 'x.pdf', contentType: 'application/pdf', size: 9, isInline: false }] });
+    return Response.json({ id: 'm1', hasAttachments: true, from: { emailAddress: { address: 'a@b.es', name: 'A' } }, toRecipients: [], body: { content: '<p>Hola</p><img src="cid:prenda">' } }); };
+  try { const r = await worker.fetch(new Request('https://mail.test/api/message/m1', { headers: { authorization: 'Bearer abc' } }), env, { waitUntil() {} }); const d = await r.json(); assert.ok(d.html.includes('src="data:image/jpeg;base64,QUJD"')); assert.deepEqual(d.atts.map(a => a.name), ['x.pdf']); }
+  finally { globalThis.fetch = old; }
+});
+test('no email depends on spaces of the code: Outlook rewrites them', async () => { sent = []; await call(mk(), '/lead', { ...lead, message: 'uno\ndos' }); for (const m of sent) { assert.ok(!m.body.content.includes('pre-wrap')); assert.ok(m.body.content.includes('uno<br>dos')); assert.ok(!/604 ?376/.test(m.body.content)); } });
