@@ -50,3 +50,9 @@ test('a reference of any length never hangs the PDF', () => {
   const b = pdf.requestPdf({ reference: long, name: long, email: 'a@b.example', garment: long, code: long, qty: long, specs: [['Cuello', long]], message: long });
   assert.ok(b.length > 1000);
 });
+test("during the move the pass of Santoro's own project works too, but never a mix of the two", async () => {
+  const iss = p => 'https://securetoken.google.com/' + p, own = 'santoro-la-maison', go = async t => (await call(mk(), '/erp/mail', mail, { ...E, authorization: 'Bearer ' + t })).status;
+  assert.equal(await go(await token({ aud: own, iss: iss(own) })), 200);
+  assert.equal(await go(await token({ aud: own })), 401); assert.equal(await go(await token({ iss: iss(own) })), 401);
+  assert.equal(await go(await token({ aud: own, iss: iss(own), email: 'otro@x.example' })), 401);
+});

@@ -571,7 +571,8 @@ async function lead(req, env, origin, ctx) {
  * No hay ninguna clave que guardar: el ERP manda el pase de Google con el que Hanif ha entrado, y aquí se
  * comprueba su firma con las claves públicas de Google. Solo valen los emails de administrador. */
 const ERP_ORIGINS = [/^https:\/\/([a-z0-9-]+\.)?santoro-erp\.pages\.dev$/];
-const ERP_PROJECT = 'gen-lang-client-0690156638', ERP_ADMINS = ['admin@hawlader.eu', 'contacto@hanifhawlader.com'];
+// El proyecto compartido de siempre y el propio de Santoro: durante la mudanza valen los pases de los dos.
+const ERP_PROJECTS = ['santoro-la-maison', 'gen-lang-client-0690156638'], ERP_ADMINS = ['admin@hawlader.eu', 'contacto@hanifhawlader.com'];
 let JWKS = { at: 0, keys: [] };
 const ub64 = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 async function erpUser(token) {
@@ -579,7 +580,7 @@ async function erpUser(token) {
     const [h, p, sg, extra] = String(token || '').split('.'); if (!sg || extra !== undefined) return null;
     const head = JSON.parse(new TextDecoder().decode(ub64(h))), c = JSON.parse(new TextDecoder().decode(ub64(p))), t = Date.now() / 1000;
     if (head.alg !== 'RS256' || !head.kid) return null;
-    if (c.aud !== ERP_PROJECT || c.iss !== 'https://securetoken.google.com/' + ERP_PROJECT || !c.sub || !(c.exp > t) || !(c.iat <= t + 300)) return null;
+    if (!ERP_PROJECTS.includes(c.aud) || c.iss !== 'https://securetoken.google.com/' + c.aud || !c.sub || !(c.exp > t) || !(c.iat <= t + 300)) return null;
     if (c.email_verified !== true || !ERP_ADMINS.includes(lc(c.email))) return null;
     if (Date.now() - JWKS.at > 36e5 || !JWKS.keys.some(k => k.kid === head.kid)) { const r = await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'); if (!r.ok) return null; JWKS = { at: Date.now(), keys: (await r.json()).keys || [] }; }
     const jwk = JWKS.keys.find(k => k.kid === head.kid); if (!jwk) return null;
