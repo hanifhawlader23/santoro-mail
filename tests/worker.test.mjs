@@ -85,3 +85,18 @@ test('a withdrawal always gives a receipt with what was said, the day and the ti
   sent = []; await call(mk(), '/lead', { type: 'desistimiento', name: 'Ana Gil', email: 'ana@correo.example', reference: 'SNT-Q7K2MXA', message: 'Desisto del contrato', consentPrivacy: true }); assert.equal(sent.length, 2); const c = sent.find(m => m.toRecipients[0].emailAddress.address === 'ana@correo.example'); dump('desistir', c);
   for (const w of ['SNT-Q7K2MXA', 'Desisto del contrato', 'justificante', String(new Date().getFullYear())]) assert.ok(c.body.content.includes(w), w); assert.ok(!c.body.content.includes('Santoro Club'));
 });
+
+const giftCall = async (env, body, card) => { const old = globalThis.fetch; globalThis.fetch = async (url, q) => String(url).includes('/api/tienda/') ? (assert.ok(String(url).endsWith('/tarjeta-ver')), Response.json(card ? { paid: true, state: 'ok', card } : { paid: false, state: 'processing' })) : old(url, q); try { const r = await call(env, '/tienda/tarjeta', body); return { status: r.status, ...(await r.json()) }; } finally { globalThis.fetch = old; } };
+const gift = { code: 'TR-ABCD-EFGH-JKLM-NPQR', amount: 150, from: 'Ana', to: 'Leo', toEmail: 'leo@correo.es', email: 'ana@correo.es', message: 'Feliz <b>día</b>\nun abrazo', number: 'TRG-7K2M9QX' }, giftAsk = { id: 'pi_tarjeta123', secret: 'pi_tarjeta123_secret_x', host: 'santoro-546.pages.dev' };
+test('a gift card goes to who receives it, the receipt to who bought it, once each', async () => {
+  const env = mk(); sent = []; const r = await giftCall(env, giftAsk, gift); assert.equal(r.ok, true); assert.equal(sent.length, 2); const [a, b] = sent; dump('tarjeta', a); dump('tarjeta-recibo', b);
+  assert.equal(a.toRecipients[0].emailAddress.address, 'leo@correo.es'); assert.equal(a.subject, 'Ana te regala Santoro'); assert.ok(a.body.content.includes(gift.code)); assert.ok(a.body.content.includes('Feliz &lt;b&gt;día&lt;/b&gt;<br>un abrazo')); assert.equal(b.toRecipients[0].emailAddress.address, 'ana@correo.es'); assert.ok(b.body.content.includes('TRG-7K2M9QX'));
+  assert.equal((await giftCall(env, giftAsk, gift)).already, true); assert.equal(sent.length, 2);
+});
+test('a gift card given by hand is one email; unpaid or invented ones send nothing', async () => {
+  sent = []; await giftCall(mk(), giftAsk, { ...gift, toEmail: '' }); assert.equal(sent.length, 1); assert.equal(sent[0].toRecipients[0].emailAddress.address, 'ana@correo.es');
+  sent = []; assert.equal((await giftCall(mk(), giftAsk, null)).status, 404); assert.equal((await giftCall(mk(), { ...giftAsk, host: 'otra.com' }, gift)).status, 400); assert.equal((await giftCall(mk(), { ...giftAsk, id: 'tr_x' }, gift)).status, 400); assert.equal(sent.length, 0);
+});
+test('an order paid with a gift card says how much came from it', async () => {
+  sent = []; const r = await shopCall(mk(), { id: 'tr_' + 'a'.repeat(48), secret: 'x', host: 'santoro-546.pages.dev' }, { ...order(), gift: 20 }); assert.equal(r.ok, true); assert.ok(sent[0].body.content.includes('Con tarjeta regalo'));
+});

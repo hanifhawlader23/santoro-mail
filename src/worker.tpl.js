@@ -540,20 +540,27 @@ async function erpMail(req, env, origin) {
  * propia caja, que lo comprueba en Stripe, y el email va solo a la dirección con la que se compró. Un pago, un email. */
 const TILL_HOST = /^([a-z0-9-]+\.)?santoro-546\.pages\.dev$/;
 const money = n => (Number(n) || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+const SHOP_MAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/;
+/* Pregunta a la caja. Devuelve { stop } si ya está hecho o no es válido, o { d, got } con lo que dice la caja */
+async function askTill(req, env, route, ids) {
+  if (req.method !== 'POST') return { stop: json({ error: 'method' }, 405) };
+  const raw = await req.text(); if (raw.length > 2000) return { stop: json({ error: 'too_large' }, 413) };
+  let d; try { d = JSON.parse(raw); } catch { return { stop: json({ error: 'bad_json' }, 400) }; }
+  if (!d || !ids.test(d.id || '') || typeof d.secret !== 'string' || d.secret.length > 200 || !TILL_HOST.test(d.host || '')) return { stop: json({ error: 'data' }, 400) };
+  if (await env.DB.get('shop:once:' + d.id)) return { stop: json({ ok: true, already: true }) };
+  if (!await under(env, 'rl:shop:' + (req.headers.get('cf-connecting-ip') || 'x'), 200, 3600)) return { stop: json({ error: 'rate' }, 429) };
+  const r = await fetch(`https://${d.host}/api/tienda/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: d.id, secret: d.secret }) }).catch(() => null);
+  return { d, got: r && r.ok ? await r.json().catch(() => ({})) : {} };
+}
 async function shopOrder(req, env, origin) {
-  if (req.method !== 'POST') return json({ error: 'method' }, 405);
-  const raw = await req.text(); if (raw.length > 2000) return json({ error: 'too_large' }, 413);
-  let d; try { d = JSON.parse(raw); } catch { return json({ error: 'bad_json' }, 400); }
-  if (!/^pi_[A-Za-z0-9]{6,80}$/.test(d.id || '') || typeof d.secret !== 'string' || d.secret.length > 200 || !TILL_HOST.test(d.host || '')) return json({ error: 'data' }, 400);
-  const once = 'shop:once:' + d.id; if (await env.DB.get(once)) return json({ ok: true, already: true });
-  if (!await under(env, 'rl:shop:' + (req.headers.get('cf-connecting-ip') || 'x'), 200, 3600)) return json({ error: 'rate' }, 429);
-  const r = await fetch(`https://${d.host}/api/tienda/pedido`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: d.id, secret: d.secret }) }).catch(() => null);
-  const o = r && r.ok && (await r.json().catch(() => ({}))).order; if (!o || !o.number || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/.test(o.email || '')) return json({ error: 'order' }, 404);
+  // pi_ es un pago de Stripe; tr_ es un pedido pagado entero con una tarjeta regalo
+  const { stop, d, got } = await askTill(req, env, 'pedido', /^(pi_[A-Za-z0-9]{6,80}|tr_[a-f0-9]{48})$/); if (stop) return stop;
+  const once = 'shop:once:' + d.id, o = got.order; if (!o || !o.number || !SHOP_MAIL.test(o.email || '')) return json({ error: 'order' }, 404);
   await env.DB.put(once, '1', { expirationTtl: 60 * 60 * 24 * 120 });
   const s = (v, n = 200) => String(v == null ? '' : v).slice(0, n), { W, INK, MUT, LINE, F } = PAPER, a = o.address || {}, site = env.SHOP_URL || 'https://santoro-la-maison.vercel.app';
   const cell = `border-bottom:1px solid ${LINE};font-family:${F};font-size:15px;line-height:1.4;padding:12px 0;color:${INK}`;
   const items = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:4px 0 6px">${(o.items || []).slice(0, 40).map(i => `<tr>${/^https:\/\/[^\s"'<>]+$/.test(i.image || '') ? `<td width="76" valign="top" style="width:76px;${cell}"><img src="${esc(i.image)}" width="62" alt="" style="display:block;width:62px;height:auto;border:0;background:#ECE8D8"></td>` : ''}<td valign="top" align="left"${/^https:/.test(i.image || '') ? '' : ' colspan="2"'} style="${cell};padding-right:12px">${esc(s(i.title))}<div style="font-size:13.5px;color:${MUT}">${esc([s(i.variantTitle, 80), i.quantity > 1 ? i.quantity + ' unidades' : ''].filter(Boolean).join(', '))}</div></td><td valign="top" align="right" style="${cell};white-space:nowrap">${money(i.price * i.quantity)}</td></tr>`).join('')}</table>`;
-  const sums = leadRows([['Prendas', money(o.subtotal)], ...(o.discount ? [['Descuento', '-' + money(o.discount)]] : []), [o.shippingName ? s(o.shippingName, 60) : 'Envío', o.shipping ? money(o.shipping) : 'Gratis'], ['Total, IVA incluido', money(o.total)]]);
+  const sums = leadRows([['Prendas', money(o.subtotal)], ...(o.discount ? [['Descuento', '-' + money(o.discount)]] : []), [o.shippingName ? s(o.shippingName, 60) : 'Envío', o.shipping ? money(o.shipping) : 'Gratis'], ['Total, IVA incluido', money(o.total)], ...(o.gift ? [['Con tarjeta regalo', '-' + money(o.gift)], ['Pagado ahora', money(o.total - o.gift)]] : [])]);
   const where = leadRows([['Nombre', `${s(a.firstName, 80)} ${s(a.lastName, 80)}`.trim()], ['Dirección', [s(a.address1), s(a.address2)].filter(Boolean).join(', ')], ['Ciudad', [s(a.zip, 10), s(a.city, 80)].filter(Boolean).join(' ')], ...(a.phone ? [['Teléfono', s(a.phone, 40)]] : [])]);
   const quit = `${site}/#/desistir?pedido=${encodeURIComponent(o.number)}`, test = o.test ? '[Prueba] ' : '', first = s(a.firstName || o.name, 60).split(' ')[0], from = env.SHOP_FROM || 'contacto@hanifhawlader.com';
   const html = leadShell(origin, `Pedido ${esc(o.number)}`, `Gracias${first ? ', ' + esc(first) : ''}`, `<p style="margin:0 0 16px">${o.test ? '<b>Es una compra de prueba: no se ha cobrado nada.</b><br>' : ''}Hemos recibido tu pago y tu pedido ya está en nuestro taller de Cantabria. Te escribiremos en cuanto salga, con su número de seguimiento.</p>${leadHead('Tus prendas')}${items}${sums}${leadHead('Dónde lo enviamos')}${where}<div style="padding-top:22px">${leadBtn('Ver mi pedido', site + '/#/account')}${leadBtn('Escribir por WhatsApp', 'https://wa.me/34621309048?text=' + encodeURIComponent('Hola, tengo el pedido ' + o.number + ' de Santoro.'), false)}</div>${leadHead('Si cambias de idea')}<p style="margin:6px 0 0">Tienes 14 días desde que lo recibes para devolverlo sin dar explicaciones. Quedan fuera las prendas con tus iniciales o hechas a tu medida. <a href="${esc(quit)}" style="color:${W};text-decoration:underline">Desistir del contrato aquí</a></p>`, houseSig(origin), `Este email confirma tu compra. Las condiciones que has aceptado están en <a href="${esc(site)}/#/legal/condiciones" style="color:${MUT}">las condiciones de venta</a>.`, false);
@@ -566,6 +573,27 @@ async function shopOrder(req, env, origin) {
     if (lc(from) !== allowed(env)) msg.from = { emailAddress: { address: from, name: 'Tienda Santoro' } };
     await g(env, '/me/sendMail', { method: 'POST', body: JSON.stringify({ message: msg, saveToSentItems: false }) });
   } catch (e) { /* the order is in the ERP anyway */ }
+  return json({ ok: true });
+}
+
+/* ---------------- tarjeta regalo comprada en la web ----------------
+ * Un email con la tarjeta para quien la recibe (o para quien la compra, si prefiere darla en mano) y un recibo. */
+async function shopCard(req, env, origin) {
+  const { stop, d, got } = await askTill(req, env, 'tarjeta-ver', /^pi_[A-Za-z0-9]{6,80}$/); if (stop) return stop;
+  const k = got.paid && got.card; if (!k || !/^TR(-[2-9A-HJ-NP-Z]{4}){4}$/.test(k.code || '') || !SHOP_MAIL.test(k.email || '')) return json({ error: 'card' }, 404);
+  const s = (v, n = 80) => String(v == null ? '' : v).trim().slice(0, n), { W, F } = PAPER, direct = SHOP_MAIL.test(k.toEmail || '') && lc(k.toEmail) !== lc(k.email), site = env.SHOP_URL || 'https://santoro-la-maison.vercel.app';
+  const from = env.SHOP_FROM || 'contacto@hanifhawlader.com', test = k.test ? '[Prueba] ' : '', mark = 'shop:once:' + d.id, ttl = { expirationTtl: 60 * 60 * 24 * 120 }, worth = money(k.amount).replace(',00', '');
+  const said = s(k.message, 300).split('\n').map(esc).join('<br>');
+  const card = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:6px 0 20px"><tr><td align="center" style="border:1px solid ${W};padding:26px 18px;font-family:${F};color:${W};text-align:center"><div style="font-size:40px;line-height:1.15">${esc(worth)}</div>${s(k.to) ? `<div style="font-size:18px;line-height:1.4;padding-top:10px">Para ${esc(s(k.to))}</div>` : ''}${said ? `<div style="font-size:15.5px;line-height:1.5;padding-top:8px">${said}</div>` : ''}<div style="font-size:15.5px;line-height:1.5;padding-top:8px">De ${esc(s(k.from))}</div><div style="font-size:19px;line-height:1.4;letter-spacing:1px;padding-top:16px;white-space:nowrap">${esc(k.code)}</div></td></tr></table>`;
+  const how = `<p style="margin:0 0 18px">Escribe el código en la bolsa o al pagar. Si sobra saldo, queda guardado para la próxima compra. La tarjeta no caduca. Guarda el código como si fuera dinero.</p>${leadBtn('Ver las prendas', site + '/#/collections/all')}`;
+  const fake = k.test ? '<p style="margin:0 0 14px"><b>Es una compra de prueba: no se ha cobrado nada.</b></p>' : '';
+  const post = async (part, to, name, subject, html) => { if (await env.DB.get(mark + part)) return; await sendTracked(env, origin, { from, to, name, subject: test + subject, html, track: { open: false, click: false } }); await env.DB.put(mark + part, '1', ttl); };
+  try {
+    if (direct) await post(':para', k.toEmail, s(k.to) || k.toEmail, `${s(k.from)} te regala Santoro`, leadShell(origin, 'Tarjeta regalo', `${esc(s(k.from))} te hace un regalo`, fake + card + how, houseSig(origin), '', false));
+    await post(':recibo', k.email, s(k.from) || k.email, `Tu tarjeta regalo Santoro ${s(k.number, 30)}`, leadShell(origin, `Recibo ${esc(s(k.number, 30))}`, 'Tu tarjeta regalo está lista',
+      `${fake}<p style="margin:0 0 14px">${direct ? `Se la hemos mandado a ${esc(s(k.toEmail, 160))}.` : 'Aquí la tienes, para que la regales cuando quieras. Puedes reenviar este email o copiar el código.'}</p>${card}${direct ? '' : how}${leadHead('Tu compra')}${leadRows([['Número', s(k.number, 30)], ['Importe pagado', money(k.amount)]])}<p style="margin:14px 0 0">Tienes 14 días para devolverla si no se ha usado. Respóndenos a este email.</p>`, houseSig(origin), '', false));
+    await env.DB.put(mark, '1', ttl);
+  } catch (e) { return json({ error: 'mail', detail: e.message }, 502); }
   return json({ ok: true });
 }
 
@@ -600,6 +628,7 @@ export default {
       if (path === '/lead') return lead(req, env, origin, ctx);
       if (path === '/erp/mail') return erpMail(req, env, origin);
       if (path === '/tienda/pedido') return shopOrder(req, env, origin);
+      if (path === '/tienda/tarjeta') return shopCard(req, env, origin);
       if (path === '/auth/login') {
         if (!env.CLIENT_ID || !env.TENANT_ID || !env.CLIENT_SECRET) return new Response('Faltan CLIENT_ID, TENANT_ID o CLIENT_SECRET en Settings → Variables and Secrets.', { status: 500 });
         const st = rid(); await kput(env, 'oauth:' + st, url.searchParams.get('app') ? 'app' : 1, { expirationTtl: 600 });
