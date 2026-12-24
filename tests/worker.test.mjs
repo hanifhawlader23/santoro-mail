@@ -100,3 +100,21 @@ test('a gift card given by hand is one email; unpaid or invented ones send nothi
 test('an order paid with a gift card says how much came from it', async () => {
   sent = []; const r = await shopCall(mk(), { id: 'tr_' + 'a'.repeat(48), secret: 'x', host: 'santoro-546.pages.dev' }, { ...order(), gift: 20 }); assert.equal(r.ok, true); assert.ok(sent[0].body.content.includes('Con tarjeta regalo'));
 });
+
+test('an order repeated in the portal tells Hanif, who asked, the main account and who has to confirm, once', async () => {
+  const id = 'AbCdEf1234567890', str = v => ({ stringValue: v }), arr = l => ({ arrayValue: { values: l } }), map = f => ({ mapValue: { fields: f } }); const old = globalThis.fetch; let asked = [], type = 'repetir', emails = ['ana@club.example', 'luis@club.example', 'jefa@club.example'];
+  const pass = await token({ email: 'luis@club.example' });
+  globalThis.fetch = async (url, o = {}) => { url = String(url); if (!url.includes('firestore.googleapis.com')) return old(url, o); asked.push([url, o.headers.authorization]);
+    if (url.endsWith('/portal_actions/' + id)) return Response.json({ fields: { type: str(type), email: str('luis@club.example'), orderId: str('o1'), text: str('<b>Logo</b> en la manga'), data: map({ change: { booleanValue: true }, units: { integerValue: '9' }, items: arr([map({ name: str('Camiseta'), sizes: map({ M: { integerValue: '12' }, L: { integerValue: '6' } }) })]) }) } });
+    if (url.endsWith('/portal/o1')) return Response.json({ fields: { number: str('SC-2701-AAAA'), emails: arr(emails.map(str)), client: map({ org: str('CD Ribera') }), direct: map({ on: { booleanValue: true }, approver: str('jefa@club.example') }) } });
+    return new Response('{}', { status: 403 }); };
+  const go = (env, body = { id }, h = {}) => call(env, '/portal/pedido', body, { ...E, authorization: 'Bearer ' + pass, ...h });
+  try {
+    const env = mk(); sent = []; assert.equal((await go(env)).status, 200); assert.deepEqual(sent.map(m => m.toRecipients[0].emailAddress.address), ['club@hanifhawlader.com', 'luis@club.example', 'ana@club.example', 'jefa@club.example']); sent.forEach((m, i) => dump('repetir-' + i, m));
+    for (const m of sent) { assert.ok(m.body.content.includes('12 de la M, 6 de la L') && m.body.content.includes('18 prendas')); assert.ok(!m.body.content.includes('<b>Logo</b>')); }
+    assert.ok(sent[3].body.content.includes('Falta tu confirmación')); assert.ok(asked[0][1] === 'Bearer ' + pass && asked[0][0].includes('/databases/ai-studio-santoro-'));
+    assert.ok((await (await go(env)).json()).already); assert.equal(sent.length, 4);
+    sent = []; assert.equal((await go(mk(), { id: '../orders/o1' })).status, 400); assert.equal((await go(mk(), { id: 'zzzzzzzzzzzzzz' })).status, 404); assert.equal((await go(mk(), { id }, { authorization: 'Bearer x' })).status, 401); assert.equal((await go(mk(), { id }, { origin: 'https://evil.example' })).status, 403);
+    type = 'mensaje'; assert.equal((await go(mk())).status, 404); type = 'repetir'; emails = ['otro@x.example']; assert.equal((await go(mk())).status, 404); assert.equal(sent.length, 0);
+  } finally { globalThis.fetch = old; }
+});

@@ -497,19 +497,21 @@ const ERP_ADMIN_SHA = ['e831e89a0d032af7c6c913fc4dc22418637085d0ef556aa5ca8349f2
 const isErpAdmin = async e => ERP_ADMINS.includes(e) || ERP_ADMIN_SHA.includes([...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(e)))].map(b => b.toString(16).padStart(2, '0')).join(''));
 let JWKS = { at: 0, keys: [] };
 const ub64 = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-async function erpUser(token) {
+/* El pase de Google de cualquiera, comprobado: su email verificado y de qué proyecto es. Quien no lo tiene, null. */
+async function passOf(token) {
   try {
     const [h, p, sg, extra] = String(token || '').split('.'); if (!sg || extra !== undefined) return null;
     const head = JSON.parse(new TextDecoder().decode(ub64(h))), c = JSON.parse(new TextDecoder().decode(ub64(p))), t = Date.now() / 1000;
     if (head.alg !== 'RS256' || !head.kid) return null;
     if (!ERP_PROJECTS.includes(c.aud) || c.iss !== 'https://securetoken.google.com/' + c.aud || !c.sub || !(c.exp > t) || !(c.iat <= t + 300)) return null;
-    if (c.email_verified !== true || !(await isErpAdmin(lc(c.email)))) return null;
+    if (c.email_verified !== true || !c.email) return null;
     if (Date.now() - JWKS.at > 36e5 || !JWKS.keys.some(k => k.kid === head.kid)) { const r = await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'); if (!r.ok) return null; JWKS = { at: Date.now(), keys: (await r.json()).keys || [] }; }
     const jwk = JWKS.keys.find(k => k.kid === head.kid); if (!jwk) return null;
     const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
-    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, ub64(sg), new TextEncoder().encode(h + '.' + p)) ? lc(c.email) : null;
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, ub64(sg), new TextEncoder().encode(h + '.' + p)) ? { email: lc(c.email), project: c.aud } : null;
   } catch (e) { return null; }
 }
+async function erpUser(token) { const who = await passOf(token); return who && await isErpAdmin(who.email) ? who.email : null; }
 async function erpMail(req, env, origin) {
   const o = req.headers.get('origin') || '', okO = ERP_ORIGINS.some(r => r.test(o));
   const cors = okO ? { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400', vary: 'origin' } : {};
@@ -532,6 +534,43 @@ async function erpMail(req, env, origin) {
   if (once) await env.DB.put('erp:once:' + once, '1', { expirationTtl: 60 * 60 * 24 * 90 });
   try { await sendTracked(env, origin, { from: shop ? env.SHOP_FROM || 'contacto@hanifhawlader.com' : env.LEAD_FROM || 'club@hanifhawlader.com', to, name: s(d.name, 120) || to, subject: s(d.subject, 200) || 'Santoro', html, text: s(d.text, 2000), track: { open: true, click: false }, attachments: [...inline, ...files] }); }
   catch (e) { if (once) await env.DB.delete('erp:once:' + once); return json({ error: 'mail', detail: e.message }, 502, cors); }
+  return json({ ok: true }, 200, cors);
+}
+
+/* ---------------- pedido repetido desde el portal de Santoro Club ----------------
+ * El portal solo dice el número de su petición. Se lee en la base de datos con el pase del propio cliente, así que
+ * las reglas deciden si es suya. Avisa a Hanif y, por seguridad, a la cuenta que lo ha pedido, a la principal del club
+ * y a quien lo tiene que confirmar: si alguien entra en una cuenta ajena, el club se entera al momento. */
+const ERP_DB = { 'gen-lang-client-0690156638': 'ai-studio-santoro-1a68814b-85dc-4b7e-8146-c2fab6cc34f6', 'santoro-maison': '(default)' };
+const fsVal = v => !v ? null : 'stringValue' in v ? v.stringValue : 'integerValue' in v ? Number(v.integerValue) : 'doubleValue' in v ? v.doubleValue : 'booleanValue' in v ? v.booleanValue : v.arrayValue ? (v.arrayValue.values || []).map(fsVal) : v.mapValue ? fsMap(v.mapValue.fields) : null;
+const fsMap = f => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fsVal(v)]));
+async function againNotice(req, env, origin) {
+  const o = req.headers.get('origin') || '', okO = ERP_ORIGINS.some(r => r.test(o));
+  const cors = okO ? { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400', vary: 'origin' } : {};
+  if (req.method === 'OPTIONS') return new Response(null, { status: okO ? 204 : 403, headers: cors });
+  if (!okO || req.method !== 'POST') return json({ error: 'origin' }, 403, cors);
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''), who = await passOf(token); if (!who) return json({ error: 'login' }, 401, cors);
+  const raw = await req.text(); if (raw.length > 500) return json({ error: 'too_large' }, 413, cors);
+  let id; try { id = String(JSON.parse(raw).id || ''); } catch { return json({ error: 'bad_json' }, 400, cors); }
+  if (!/^[A-Za-z0-9]{10,40}$/.test(id)) return json({ error: 'id' }, 400, cors);
+  const mark = 'again:' + id; if (await env.DB.get(mark)) return json({ ok: true, already: true }, 200, cors);
+  if (!await under(env, 'rl:again:' + who.email, 12)) return json({ error: 'rate' }, 429, cors);
+  const read = async path => { const r = await fetch(`https://firestore.googleapis.com/v1/projects/${who.project}/databases/${ERP_DB[who.project]}/documents/${path}`, { headers: { authorization: 'Bearer ' + token } }); return r.ok ? fsMap((await r.json()).fields) : null; };
+  const a = await read('portal_actions/' + id); if (!a || a.type !== 'repetir' || lc(a.email) !== who.email || !a.data || !Array.isArray(a.data.items)) return json({ error: 'not_found' }, 404, cors);
+  const src = /^[\w-]{1,120}$/.test(a.orderId || '') ? await read('portal/' + a.orderId) : null; if (!src || !(src.emails || []).map(lc).includes(who.email)) return json({ error: 'not_found' }, 404, cors);
+  const s = (v, n = 300) => String(v == null ? '' : v).trim().slice(0, n), num = v => Math.max(0, Math.floor(Number(v) || 0)); let units = 0;
+  const rows = a.data.items.slice(0, 20).map(i => { const z = Object.entries((i && i.sizes) || {}).slice(0, 60).filter(([, n]) => num(n)); units += z.reduce((t, [, n]) => t + num(n), 0); return [s(i && i.name, 120) || 'Prenda', z.map(([k, n]) => `${num(n)} de la ${s(k, 12)}`).join(', ') || '-']; });
+  await env.DB.put(mark, '1', { expirationTtl: 60 * 60 * 24 * 90 });
+  const club = s((src.client || {}).org || (src.client || {}).name, 160) || who.email, d = src.direct || {}, boss = d.on && d.approver && lc(d.approver) !== who.email ? lc(d.approver) : '', change = a.data.change === true, from = env.LEAD_FROM || 'club@hanifhawlader.com', portal = env.PORTAL_URL || 'https://santoro-erp.pages.dev/?portal';
+  const list = leadRows([...rows, ['Total', `${units} ${units === 1 ? 'prenda' : 'prendas'}`], ['Repite', s(src.number, 40)], ['Diseño', change ? 'Con un cambio' : 'Igual que la última vez'], ...(s(a.text, 2000) ? [['Nota', s(a.text, 2000)]] : [])]);
+  try { await sendTracked(env, origin, { from, to: env.LEAD_TO || 'club@hanifhawlader.com', name: 'Santoro Club', subject: `Pedido desde el portal, ${club}, ${units} prendas`, html: leadShell(origin, 'Pedido desde el portal', esc(club), leadRows([['Lo pide', who.email]]) + list + `<div style="padding-top:22px">${leadBtn('Abrir el ERP', 'https://santoro-erp.pages.dev/')}</div>`), track: { open: false, click: false } }); }
+  catch (e) { await env.DB.delete(mark); return json({ error: 'mail' }, 502, cors); }
+  // never to an address the caller has chosen: only those of the client's own card
+  for (const to of [...new Set([who.email, lc((src.emails || [])[0]), boss])].filter(t => SHOP_MAIL.test(t))) {
+    const yours = to === boss, title = yours ? 'Falta tu confirmación' : 'Hemos recibido tu pedido';
+    const say = yours ? `${who.email} ha pedido estas prendas para ${club}. No empezamos nada hasta que lo confirmes desde tu cuenta.` : `Esto es lo que se ha pedido desde ${to === who.email ? 'tu cuenta' : who.email}. ${boss ? `Lo tiene que confirmar ${boss}.` : 'Todavía no hemos cortado ninguna tela: en tu espacio tienes el estado y, si algo no está bien, lo puedes anular.'}`;
+    try { await sendTracked(env, origin, { from, to, name: club, subject: `${title}, ${units} prendas`, html: leadShell(origin, esc(club), title, leadText(say) + list + `<p style="margin:18px 0 0"><b>¿No has sido tú?</b> Responde a este email o escríbenos al +34 621 309 048 y lo paramos.</p><div style="padding-top:22px">${leadBtn(yours ? 'Ver y confirmar' : 'Ver mi pedido', portal)}</div>`, clubSig(origin)), track: { open: false, click: false } }); } catch (e) { /* the order is already with Hanif */ }
+  }
   return json({ ok: true }, 200, cors);
 }
 
@@ -630,6 +669,7 @@ export default {
       if (path === '/api/pedido' && req.method === 'POST') return webhook(req, env, origin);
       if (path === '/lead') return lead(req, env, origin, ctx);
       if (path === '/erp/mail') return erpMail(req, env, origin);
+      if (path === '/portal/pedido') return againNotice(req, env, origin);
       if (path === '/tienda/pedido') return shopOrder(req, env, origin);
       if (path === '/tienda/tarjeta') return shopCard(req, env, origin);
       if (path === '/auth/login') {
