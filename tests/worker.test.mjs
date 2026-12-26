@@ -41,6 +41,7 @@ test('the ERP sends an email with its PDF only with a real admin pass', async ()
   for (const b of bad) assert.equal((await call(mk(), '/erp/mail', mail, { ...E, ...(b ? { authorization: 'Bearer ' + b } : {}) })).status, 401); assert.equal(sent.length, 1);
   assert.equal((await call(mk(), '/erp/mail', mail, { origin: 'https://evil.example', authorization: 'Bearer ' + await token() })).status, 403);
   sent = []; await call(mk(), '/erp/mail', { ...mail, once: '', button: { label: 'x', url: 'https://evil.example/' } }, { ...E, authorization: 'Bearer ' + await token() }); assert.ok(!sent[0].body.content.includes('evil.example'));
+  sent = []; const env2 = mk(); await call(env2, '/erp/mail', { ...mail, once: '', news: true, alt: 'Edición 00', button: { label: 'Ver la colección', url: 'https://santoro-546.pages.dev/#/collections/00' } }, { ...E, authorization: 'Bearer ' + await token() }); const news = sent[0].body.content; assert.ok(news.includes('santoro-546.pages.dev/#/collections/00')); assert.ok(!/\/o\/[\w-]+\.(gif|png)/.test(news) && !news.includes('/t/'));
 });
 
 test('a reference of any length never hangs the PDF', () => {

@@ -528,11 +528,11 @@ async function erpMail(req, env, origin) {
   const files = (Array.isArray(d.files) ? d.files : []).slice(0, 4).map(f => ({ name: s(f && f.name, 120).replace(/[^\w.\- ]/g, '') || 'Santoro.pdf', type: 'application/pdf', data: s(f && f.data, 3400000) })).filter(f => /^JVBERi0[A-Za-z0-9+/]+=*$/.test(f.data)); // only real PDFs
   const front = jpegIn(d.image), inline = front ? [{ name: 'prenda.jpg', type: 'image/jpeg', data: front.data, cid: 'prenda' }] : [];
   const rows = (Array.isArray(d.rows) ? d.rows : []).slice(0, 30).map(r => [s(r && r[0], 80), s(r && r[1], 600)]).filter(r => r[1]);
-  const b = d.button && /^https:\/\/([a-z0-9-]+\.)*(santoro-erp\.pages\.dev|hanifhawlader\.com)\//.test(s(d.button.url, 400)) ? leadBtn(esc(s(d.button.label, 60)), s(d.button.url, 400)) : '';
-  const shop = d.world === 'classic';
-  const html = leadShell(origin, esc(s(d.sub, 160)), esc(s(d.title, 160)), leadText(s(d.text, 6000)) + (front ? leadPic('prenda', 'Tu prenda, delante y detrás') : '') + (rows.length ? leadRows(rows) : '') + (b ? `<div style="padding-top:20px">${b}</div>` : ''), shop ? houseSig(origin) : clubSig(origin), esc(s(d.legal, 700)), !shop);
+  const b = d.button && /^https:\/\/([a-z0-9-]+\.)*(santoro-erp\.pages\.dev|santoro-546\.pages\.dev|hanifhawlader\.com)\//.test(s(d.button.url, 400)) ? leadBtn(esc(s(d.button.label, 60)), s(d.button.url, 400)) : '';
+  const shop = d.world === 'classic'; // `news`: the person asked for them, so nobody counts when they open it
+  const html = leadShell(origin, esc(s(d.sub, 160)), esc(s(d.title, 160)), leadText(s(d.text, 6000)) + (front ? leadPic('prenda', s(d.alt, 120) || 'Tu prenda, delante y detrás') : '') + (rows.length ? leadRows(rows) : '') + (b ? `<div style="padding-top:20px">${b}</div>` : ''), shop ? houseSig(origin) : clubSig(origin), esc(s(d.legal, 700)), !shop);
   if (once) await env.DB.put('erp:once:' + once, '1', { expirationTtl: 60 * 60 * 24 * 90 });
-  try { await sendTracked(env, origin, { from: shop ? env.SHOP_FROM || 'contacto@hanifhawlader.com' : env.LEAD_FROM || 'club@hanifhawlader.com', to, name: s(d.name, 120) || to, subject: s(d.subject, 200) || 'Santoro', html, text: s(d.text, 2000), track: { open: true, click: false }, attachments: [...inline, ...files] }); }
+  try { await sendTracked(env, origin, { from: shop ? env.SHOP_FROM || 'contacto@hanifhawlader.com' : env.LEAD_FROM || 'club@hanifhawlader.com', to, name: s(d.name, 120) || to, subject: s(d.subject, 200) || 'Santoro', html, text: s(d.text, 2000), track: { open: d.news !== true, click: false }, attachments: [...inline, ...files] }); }
   catch (e) { if (once) await env.DB.delete('erp:once:' + once); return json({ error: 'mail', detail: e.message }, 502, cors); }
   return json({ ok: true }, 200, cors);
 }
