@@ -93,6 +93,10 @@ test('a paid order sends one framed email to the buyer and one notice to the hou
   const h = c.body.content; for (const w of ['SNT-Q7K2MXA', '1.202,50', 'Desistir del contrato aquí', 'desistir?pedido=SNT-Q7K2MXA', 'Calle Alta, 1', 'IVA incluido']) assert.ok(h.includes(w), w); assert.ok(!h.includes('<b>,') && !h.includes('Camisa <b>') && !h.includes('javascript:') && !h.includes('Santoro Club'));
   assert.ok((await shopCall(env, ask)).already); assert.equal(sent.length, 2);
 });
+test('a garment cut for one person arrives with all its measures and its name', async () => {
+  sent = []; await shopCall(mk(), ask, order({ items: [{ title: 'Jubba', variantTitle: 'Azul noche, L, manga con puño, altura 1,82 m (largo 152 cm), botones de nácar delante y en la manga', embroideryInitials: '«Yusuf <i>», en el puño, hilo crema, letra clásica', price: 91.9, quantity: 1, image: 'https://santoro-546.pages.dev/assets/jubba/noche-puno.webp' }] }));
+  const h = sent[0].body.content; dump('pedido-jubba', sent[0]); for (const w of ['botones de nácar delante y en la manga', 'bordado «Yusuf &lt;i&gt;», en el puño, hilo crema, letra clásica', '91,90']) assert.ok(h.includes(w), w);
+});
 test('nobody can use the shop email with an invented order or another till', async () => {
   sent = []; assert.equal((await shopCall(mk(), ask, null, 404)).status, 404);
   for (const b of [{ ...ask, host: 'evil.example' }, { ...ask, host: 'santoro-546.pages.dev.evil.example' }, { ...ask, host: 'evil.example/santoro-546.pages.dev' }, { ...ask, id: 'pi_../../x' }, { ...ask, secret: undefined }, {}]) { const r = await shopCall(mk(), b); assert.equal(r.status, 400); assert.equal(r.asked.length, 0); } assert.equal(sent.length, 0);
