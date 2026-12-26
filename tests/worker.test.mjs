@@ -28,7 +28,22 @@ test('a picture that is not a JPEG is left out and the request still arrives', a
   for (const front of ['data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,' + Buffer.from('<script>').toString('base64'), 'https://x.example/a.jpg', { a: 1 }]) { sent = []; const r = await call(mk(), '/lead', { ...lead, images: { front } }); assert.equal(r.status, 200); assert.equal(sent.length, 2); assert.ok(!sent[0].body.content.includes('cid:')); assert.equal(sent[1].attachments.length, 1); }
 });
 test('what is typed in the form cannot become code in the email', async () => { sent = []; const bad = '<img src=x onerror=1>'; await call(mk(), '/lead', { ...lead, name: bad, company: bad, message: bad, details: { Prenda: bad, 'Código': bad, [bad]: bad } }); for (const m of sent) assert.ok(!m.body.content.includes('<img src=x')); });
-test('an old request without pictures works as before', async () => { sent = []; const { images, ...old } = lead; assert.equal((await call(mk(), '/lead', { ...old, details: { Unidades: '20' }, items: [{ name: 'Polo', qty: 20 }], type: 'club_contact' })).status, 200); assert.equal(sent.length, 2); assert.ok(sent[1].body.content.includes('Polo')); sent = []; await call(mk(), '/lead', { type: 'waitlist', email: 'a@b.example' }); assert.equal(sent.length, 1); });
+test('an old request without pictures works as before', async () => { sent = []; const { images, ...old } = lead; assert.equal((await call(mk(), '/lead', { ...old, details: { Unidades: '20' }, items: [{ name: 'Polo', qty: 20 }], type: 'club_contact' })).status, 200); assert.equal(sent.length, 2); assert.ok(sent[1].body.content.includes('Polo')); });
+const espera = { type: 'waitlist', email: 'nadia@correo.example', collection: 'Jubba azul noche, manga abierta, altura 1,75 m, talla M', route: '/coleccion/casa-hawlader', consentPrivacy: true, consentMarketing: true, details: { Prenda: 'Jubba azul noche', Manga: 'Abierta', Altura: '1,75 m', Talla: 'M', Botones: 'De nácar, delante y en la manga', 'Nombre bordado': '«Nadia», en el borde de la manga, hilo crema' }, images: { front: jpg } };
+test('the waiting list is of the house: the person gets what they chose, and nothing says Santoro Club', async () => {
+  sent = []; assert.equal((await call(mk(), '/lead', espera)).status, 200); assert.equal(sent.length, 2); const [team, cust] = sent; dump('lista-aviso', team); dump('lista', cust);
+  assert.equal(team.toRecipients[0].emailAddress.address, 'contacto@hanifhawlader.com'); assert.equal(cust.toRecipients[0].emailAddress.address, espera.email); assert.equal(cust.subject, 'Ya estás en la lista de Santoro');
+  for (const m of sent) { const h = m.subject + m.body.content; assert.ok(!/Santoro Club|SANTORO Club|club@|SC-/.test(h)); assert.ok(h.includes('e-cabecera-casa') && h.includes('cid:prenda')); assert.equal(m.attachments.length, 1); for (const w of ['Jubba azul noche', '1,75 m', 'De nácar', '«Nadia»']) assert.ok(h.includes(w), w); }
+  assert.ok(cust.body.content.includes('https://santoro-546.pages.dev/#/coleccion/casa-hawlader') && cust.body.content.includes('BAJA'));
+});
+test('the waiting list without anything chosen, and the notice of a garment that comes back', async () => {
+  sent = []; await call(mk(), '/lead', { type: 'waitlist', email: 'a@b.example', collection: 'Santoro Classic' }); assert.equal(sent.length, 2); dump('lista-general', sent[1]); assert.ok(!sent[1].body.content.includes('Lo que has elegido'));
+  sent = []; await call(mk(), '/lead', { type: 'waitlist', email: 'a@b.example', collection: 'Polo Somo, Vino, L', route: '/product/polo-somo', details: { aviso: 'vuelve', productId: 'p1', variantId: 'v1', talla: 'L', color: 'Vino' } }); dump('vuelve', sent[1]); const h = sent[1].body.content; assert.ok(h.includes('Polo Somo, Vino, L') && !/productId|p1<|v1</.test(h)); assert.equal(sent[1].subject, 'Te avisamos en cuanto vuelva');
+});
+test('nobody can put a link or an address of their own in the email of the waiting list', async () => {
+  sent = []; await call(mk(), '/lead', { ...espera, route: '//evil.example/x', collection: 'gana en www.evil.example', details: { Prenda: 'https://evil.example', Manga: 'escribe a x@evil.example', Talla: 'evil.example/pago', 'evil.example': 'M' } }); const h = sent[1].body.content; assert.ok(!h.includes('evil.example')); assert.ok(h.includes('https://santoro-546.pages.dev/#/"'));
+  const env = mk(); sent = []; for (let i = 0; i < 7; i++) await call(env, '/lead', espera, { 'cf-connecting-ip': '9.9.8.' + i }); assert.equal(sent.filter(m => m.toRecipients[0].emailAddress.address === espera.email).length, 4);
+});
 test('nobody can use the form to flood another person', async () => { const env = mk(); sent = []; for (let i = 0; i < 7; i++) await call(env, '/lead', lead, { 'cf-connecting-ip': '9.9.9.' + i }); assert.equal(sent.filter(m => m.toRecipients[0].emailAddress.address === lead.email).length, 4); assert.equal(sent.length, 11); });
 test('other websites are refused', async () => { assert.equal((await call(mk(), '/lead', lead, { origin: 'https://evil.example' })).status, 403); });
 
@@ -84,7 +99,7 @@ test('nobody can use the shop email with an invented order or another till', asy
 });
 test('a withdrawal always gives a receipt with what was said, the day and the time', async () => {
   sent = []; await call(mk(), '/lead', { type: 'desistimiento', name: 'Ana Gil', email: 'ana@correo.example', reference: 'SNT-Q7K2MXA', message: 'Desisto del contrato', consentPrivacy: true }); assert.equal(sent.length, 2); const c = sent.find(m => m.toRecipients[0].emailAddress.address === 'ana@correo.example'); dump('desistir', c);
-  for (const w of ['SNT-Q7K2MXA', 'Desisto del contrato', 'justificante', String(new Date().getFullYear())]) assert.ok(c.body.content.includes(w), w); assert.ok(!c.body.content.includes('Santoro Club'));
+  for (const w of ['SNT-Q7K2MXA', 'Desisto del contrato', 'justificante', String(new Date().getFullYear())]) assert.ok(c.body.content.includes(w), w); for (const m of sent) assert.ok(!(m.subject + m.body.content).includes('Santoro Club'));
 });
 
 const giftCall = async (env, body, card) => { const old = globalThis.fetch; globalThis.fetch = async (url, q) => String(url).includes('/api/tienda/') ? (assert.ok(String(url).endsWith('/tarjeta-ver')), Response.json(card ? { paid: true, state: 'ok', card } : { paid: false, state: 'processing' })) : old(url, q); try { const r = await call(env, '/tienda/tarjeta', body); return { status: r.status, ...(await r.json()) }; } finally { globalThis.fetch = old; } };
