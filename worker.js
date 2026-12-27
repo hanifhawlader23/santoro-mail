@@ -663,6 +663,16 @@ async function erpMail(req, env, origin) {
 const ERP_DB = { 'gen-lang-client-0690156638': 'ai-studio-santoro-1a68814b-85dc-4b7e-8146-c2fab6cc34f6', 'santoro-maison': '(default)' };
 const fsVal = v => !v ? null : 'stringValue' in v ? v.stringValue : 'integerValue' in v ? Number(v.integerValue) : 'doubleValue' in v ? v.doubleValue : 'booleanValue' in v ? v.booleanValue : v.arrayValue ? (v.arrayValue.values || []).map(fsVal) : v.mapValue ? fsMap(v.mapValue.fields) : null;
 const fsMap = f => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fsVal(v)]));
+/* Un club o una empresa pide su cuenta: Hanif lo sabe aunque el ERP esté cerrado, y quien la pide sabe que ha llegado. Abrirla es cosa del ERP. */
+async function altaNotice(env, origin, cors, mark, email, a) {
+  const s = (v, n = 200) => String(v == null ? '' : v).trim().slice(0, n), d = a.data || {}, [, kind, units, ...need] = String(a.text).slice(0, 3000).split('\n'), org = s(d.org) || email, from = env.LEAD_FROM || 'club@hanifhawlader.com';
+  await env.DB.put(mark, '1', { expirationTtl: 60 * 60 * 24 * 90 });
+  const list = leadRows([['Quién', s(kind, 60)], ['Nombre', s(d.name)], ['Email', email], ['Teléfono', s(d.phone, 60)], ['CIF', s(d.nif, 40)], ['Prendas', s(units, 60)], ['Qué busca', s(need.join('\n'), 2000)]].filter(r => r[1]));
+  try { await sendTracked(env, origin, { from, to: env.LEAD_TO || 'club@hanifhawlader.com', name: 'Santoro Club', subject: `Pide una cuenta del Club: ${org}`, html: leadShell(origin, 'Pide una cuenta del Club', esc(org), list + `<div style="padding-top:22px">${leadBtn('Decidir en el ERP', 'https://santoro-erp.pages.dev/')}</div>`), track: { open: false, click: false } }); }
+  catch (e) { await env.DB.delete(mark); return json({ error: 'mail' }, 502, cors); }
+  if (SHOP_MAIL.test(email)) try { await sendTracked(env, origin, { from, to: email, name: org, subject: 'Hemos recibido tu solicitud, Santoro Club', html: leadShell(origin, esc(org), 'Estamos abriendo tu cuenta', leadText('Una persona revisa tus datos en menos de 24 horas laborables. Cuando tu espacio esté abierto te llega otro email para entrar.') + '<p style="margin:18px 0 0"><b>¿No has sido tú?</b> Responde a este email y lo borramos.</p>', clubSig(origin)), track: { open: false, click: false } }); } catch (e) { /* Hanif already knows */ }
+  return json({ ok: true }, 200, cors);
+}
 async function againNotice(req, env, origin) {
   const o = req.headers.get('origin') || '', okO = ERP_ORIGINS.some(r => r.test(o));
   const cors = okO ? { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400', vary: 'origin' } : {};
@@ -675,7 +685,9 @@ async function againNotice(req, env, origin) {
   const mark = 'again:' + id; if (await env.DB.get(mark)) return json({ ok: true, already: true }, 200, cors);
   if (!await under(env, 'rl:again:' + who.email, 12)) return json({ error: 'rate' }, 429, cors);
   const read = async path => { const r = await fetch(`https://firestore.googleapis.com/v1/projects/${who.project}/databases/${ERP_DB[who.project]}/documents/${path}`, { headers: { authorization: 'Bearer ' + token } }); return r.ok ? fsMap((await r.json()).fields) : null; };
-  const a = await read('portal_actions/' + id); if (!a || a.type !== 'repetir' || lc(a.email) !== who.email || !a.data || !Array.isArray(a.data.items)) return json({ error: 'not_found' }, 404, cors);
+  const a = await read('portal_actions/' + id);
+  if (a && a.type === 'datos' && lc(a.email) === who.email && /^Alta en el Club\n/.test(a.text || '')) return altaNotice(env, origin, cors, mark, who.email, a);
+  if (!a || a.type !== 'repetir' || lc(a.email) !== who.email || !a.data || !Array.isArray(a.data.items)) return json({ error: 'not_found' }, 404, cors);
   const src = /^[\w-]{1,120}$/.test(a.orderId || '') ? await read('portal/' + a.orderId) : null; if (!src || !(src.emails || []).map(lc).includes(who.email)) return json({ error: 'not_found' }, 404, cors);
   const s = (v, n = 300) => String(v == null ? '' : v).trim().slice(0, n), num = v => Math.max(0, Math.floor(Number(v) || 0)); let units = 0;
   const rows = a.data.items.slice(0, 20).map(i => { const z = Object.entries((i && i.sizes) || {}).slice(0, 60).filter(([, n]) => num(n)); units += z.reduce((t, [, n]) => t + num(n), 0); return [s(i && i.name, 120) || 'Prenda', z.map(([k, n]) => `${num(n)} de la ${s(k, 12)}`).join(', ') || '-']; });

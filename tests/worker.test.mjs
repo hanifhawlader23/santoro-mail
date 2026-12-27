@@ -138,3 +138,15 @@ test('an order repeated in the portal tells Hanif, who asked, the main account a
     type = 'mensaje'; assert.equal((await go(mk())).status, 404); type = 'repetir'; emails = ['otro@x.example']; assert.equal((await go(mk())).status, 404); assert.equal(sent.length, 0);
   } finally { globalThis.fetch = old; }
 });
+
+test('a club that asks for an account: Hanif hears about it, whoever asks gets a receipt, once, and ordinary details send nothing', async () => {
+  const id = 'AltaAbCdEf12345678', str = v => ({ stringValue: v }), old = globalThis.fetch; let text = 'Alta en el Club\nClub\n31 a 60 prendas\nEquipación <b>azul</b>', owner = 'luis@club.example';
+  const pass = await token({ email: 'luis@club.example' });
+  globalThis.fetch = async (url, o = {}) => { url = String(url); if (!url.includes('firestore.googleapis.com')) return old(url, o); return url.endsWith('/portal_actions/' + id) ? Response.json({ fields: { type: str('datos'), email: str(owner), orderId: str('perfil'), text: str(text), data: { mapValue: { fields: { name: str('Luis'), org: str('CD Ribera'), phone: str('600') } } } } }) : new Response('{}', { status: 403 }); };
+  const go = env => call(env, '/portal/pedido', { id }, { ...E, authorization: 'Bearer ' + pass });
+  try {
+    const env = mk(); sent = []; assert.equal((await go(env)).status, 200); assert.deepEqual(sent.map(m => m.toRecipients[0].emailAddress.address), ['club@hanifhawlader.com', 'luis@club.example']); sent.forEach((m, i) => dump('alta-' + i, m));
+    assert.equal(sent[0].subject, 'Pide una cuenta del Club: CD Ribera'); assert.ok(sent[0].body.content.includes('31 a 60 prendas')); assert.ok(!sent[0].body.content.includes('<b>azul</b>')); assert.ok((await (await go(env)).json()).already); assert.equal(sent.length, 2);
+    sent = []; text = ''; assert.equal((await go(mk())).status, 404); text = 'Alta en el Club\nClub'; owner = 'otra@x.example'; assert.equal((await go(mk())).status, 404); assert.equal(sent.length, 0);
+  } finally { globalThis.fetch = old; }
+});
