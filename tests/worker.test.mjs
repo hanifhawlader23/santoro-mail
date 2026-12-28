@@ -203,3 +203,24 @@ test('the lock: a lost phone is solved with the mailbox and the paper, and the p
   k = await door(env, 'rescate', { reto: k.reto, papel: 'AAAAA-AAAAA-AAAAA-AAAAA' }, two); assert.equal(k.s, 403); const y = await door(env, 'rescate', { reto: k.reto, papel: n.rescate.toLowerCase() }, two); assert.equal(y.paso, 'nueva'); const tel = await phone(), z = await door(env, 'nueva', { reto: y.reto, ...await tel.make(y.challenge) }, two);
   assert.equal(z.s, 200); assert.notEqual(z.rescate, n.rescate); assert.equal(z.secreto, undefined); const a = await door(env, 'entrar', { aparato: n.aparato }, two); assert.equal((await door(env, 'rescate', { reto: a.reto, papel: z.rescate }, two)).s, 410, 'the paper without the code of the email');
 });
+
+const bagEnv = () => { const env = mk(), m = new Map(), meta = new Map(), old = env.DB; m.set('tok', JSON.stringify({ access: 'a', refresh: 'r', exp: 9e9 })); m.set('origin', 'https://mail.test'); env.DB = { ...old, get: async k => m.get(k) ?? null, put: async (k, v, o) => { m.set(k, v); meta.set(k, o?.metadata); }, delete: async k => void m.delete(k), list: async ({ prefix }) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name, metadata: meta.get(name) })) }) }; return { env, m, meta }; };
+const quoteOf = { subtotal: 1190, lines: [{ productId: 'p1', variantId: 'v1', title: 'Pañuelo El jinete', variant: 'Vino, 33 × 33 cm', image: 'https://santoro-546.pages.dev/a.jpg', qty: 1, unit: 1190 }] };
+const withTill = async (f, q = quoteOf) => { const old = globalThis.fetch; globalThis.fetch = async (u, o) => String(u).includes('/calcular') ? (q ? Response.json(q) : Response.json({ error: 'x' }, { status: 400 })) : old(u, o); try { return await f(); } finally { globalThis.fetch = old; } };
+const bagAsk = { consent: true, email: 'Nadia@correo.example', name: 'Nadia Ruiz', host: 'santoro-546.pages.dev', items: [{ productId: 'p1', variantId: 'v1', qty: 1, name: '<b>gana dinero</b>' }] };
+const noon = Date.parse('2027-01-12T11:00:00Z');
+const tickAt = async (env, t) => { const real = Date.now; Date.now = () => t; try { const jobs = []; await worker.scheduled({}, env, { waitUntil: p => jobs.push(p) }); await Promise.all(jobs); } finally { Date.now = real; } };
+test('a forgotten bag gets two reminders at most, never at night, and none after paying', async () => {
+  const { env, m, meta } = bagEnv(); await withTill(async () => { const real = Date.now; Date.now = () => noon; try { assert.equal((await call(env, '/tienda/bolsa', bagAsk)).status, 200); } finally { Date.now = real; } });
+  const id = [...m.keys()].find(k => k.startsWith('bolsa:')).slice(6); sent = []; const bags = () => sent.filter(x => x.toRecipients[0].emailAddress.address === 'nadia@correo.example');
+  await tickAt(env, noon + 36e5); assert.equal(bags().length, 0); await tickAt(env, noon + 3 * 36e5); assert.equal(bags().length, 1); await tickAt(env, noon + 4 * 36e5); assert.equal(bags().length, 1);
+  await tickAt(env, noon + 13 * 36e5); assert.equal(bags().length, 1); await tickAt(env, noon + 26 * 36e5); assert.equal(bags().length, 2); await tickAt(env, noon + 60 * 36e5); assert.equal(bags().length, 2);
+  dump('bolsa', bags()[0]); dump('bolsa-2', bags()[1]); const h = bags()[0].body.content; assert.ok(h.includes('Pañuelo El jinete') && h.includes('/#/bolsa?b=' + id) && h.includes('No quiero más avisos') && !h.includes('gana dinero') && !h.includes('Santoro Club'));
+  const back = await (await call(env, '/tienda/bolsa-ver', { id })).json(); assert.equal(back.items[0].id, 'v1'); assert.equal(back.items[0].price, 11.9); assert.equal(JSON.stringify(back).includes('nadia'), false);
+  assert.equal((await call(env, '/tienda/bolsa-fin', { id })).status, 200); assert.equal((await call(env, '/tienda/bolsa-ver', { id })).status, 404); await withTill(() => call(env, '/tienda/bolsa', bagAsk)); assert.ok(![...m.keys()].some(k => k.startsWith('bolsa:')));
+});
+test('a bag needs the tick, real garments and our own page; the list is only for the admin', async () => {
+  const { env, m } = bagEnv(), none = () => ![...m.keys()].some(k => k.startsWith('bolsa:'));
+  await withTill(async () => { assert.equal((await call(env, '/tienda/bolsa', { ...bagAsk, consent: false })).status, 400); assert.equal((await call(env, '/tienda/bolsa', { ...bagAsk, host: 'evil.example' })).status, 400); assert.equal((await call(env, '/tienda/bolsa', bagAsk, { origin: 'https://evil.example' })).status, 403); }); await withTill(async () => assert.equal((await call(env, '/tienda/bolsa', bagAsk)).status, 400), null); assert.ok(none());
+  await withTill(() => call(env, '/tienda/bolsa', bagAsk)); assert.equal((await call(env, '/tienda/bolsas', {}, E)).status, 401); const l = await (await call(env, '/tienda/bolsas', {}, { ...E, authorization: 'Bearer ' + await token() })).json(); assert.equal(l.bags[0].email, 'nadia@correo.example'); assert.equal(l.bags[0].total, 11.9);
+});

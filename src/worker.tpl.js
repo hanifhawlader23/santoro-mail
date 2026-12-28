@@ -739,7 +739,7 @@ async function shopOrder(req, env, origin) {
   // pi_ es un pago de Stripe; tr_ es un pedido pagado entero con una tarjeta regalo
   const { stop, d, got } = await askTill(req, env, 'pedido', /^(pi_[A-Za-z0-9]{6,80}|tr_[a-f0-9]{48})$/); if (stop) return stop;
   const once = 'shop:once:' + d.id, o = got.order; if (!o || !o.number || !SHOP_MAIL.test(o.email || '')) return json({ error: 'order' }, 404);
-  await env.DB.put(once, '1', { expirationTtl: 60 * 60 * 24 * 120 });
+  await env.DB.put(once, '1', { expirationTtl: 60 * 60 * 24 * 120 }); await bagForget(env, o.email).catch(() => {});
   const s = (v, n = 200) => String(v == null ? '' : v).slice(0, n), { W, INK, MUT, LINE, F } = PAPER, a = o.address || {}, site = SITE(env);
   const cell = `border-bottom:1px solid ${LINE};font-family:${F};font-size:15px;line-height:1.4;padding:12px 0;color:${INK}`;
   const items = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:4px 0 6px">${(o.items || []).slice(0, 40).map(i => `<tr>${/^https:\/\/[^\s"'<>]+$/.test(i.image || '') ? `<td width="76" valign="top" style="width:76px;${cell}"><img src="${esc(i.image)}" width="62" alt="" style="display:block;width:62px;height:auto;border:0;background:#ECE8D8"></td>` : ''}<td valign="top" align="left"${/^https:/.test(i.image || '') ? '' : ' colspan="2"'} style="${cell};padding-right:12px">${esc(s(i.title))}<div style="font-size:13.5px;color:${MUT}">${esc([s(i.variantTitle, 200), i.embroideryInitials ? 'bordado ' + s(i.embroideryInitials, 160) : '', i.quantity > 1 ? i.quantity + ' unidades' : ''].filter(Boolean).join(', '))}</div></td><td valign="top" align="right" style="${cell};white-space:nowrap">${money(i.price * i.quantity)}</td></tr>`).join('')}</table>`;
@@ -757,6 +757,56 @@ async function shopOrder(req, env, origin) {
     await g(env, '/me/sendMail', { method: 'POST', body: JSON.stringify({ message: msg, saveToSentItems: false }) });
   } catch (e) { /* the order is in the ERP anyway */ }
   return json({ ok: true });
+}
+
+/* ---------------- la bolsa que se quedó a medias ----------------
+ * Solo si la persona marca la casilla en la compra. Dos avisos como mucho (a las 2 horas y al día siguiente), nunca de noche,
+ * y con un enlace para no recibir más. Los nombres y los precios los dice la caja, no el navegador: nadie puede meter
+ * su propio texto en un email de Santoro. Al pagar, la bolsa se borra. */
+const BAG_FIRST = 2 * 36e5, BAG_NEXT = 22 * 36e5, BAG_LIFE = 60 * 60 * 24 * 30;
+const madridHour = t => +new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: 'numeric', hourCycle: 'h23' }).format(t);
+const bagPut = (env, b, next) => env.DB.put('bolsa:' + b.id, JSON.stringify(b), { expirationTtl: BAG_LIFE, metadata: { n: next } });
+async function bagForget(env, email) { const k = 'bolsa-de:' + await sha(lc(email)), id = await env.DB.get(k); if (id) { await env.DB.delete('bolsa:' + id); await env.DB.delete(k); } return id; }
+async function bag(req, env, path) {
+  const cors = leadCors(req); if (req.method === 'OPTIONS') return new Response(null, { status: cors ? 204 : 403, headers: cors || {} });
+  if (!cors || req.method !== 'POST') return json({ error: 'origin' }, 403);
+  const raw = await req.text(); if (raw.length > 20000) return json({ error: 'too_large' }, 413, cors); let d; try { d = JSON.parse(raw) || {}; } catch { return json({ error: 'bad_json' }, 400, cors); }
+  if (!await under(env, 'rl:bolsa:' + (req.headers.get('cf-connecting-ip') || 'x'), 40, 3600)) return json({ error: 'rate' }, 429, cors);
+  if (path !== '/tienda/bolsa') { // volver a la bolsa, o no recibir más avisos
+    const b = /^[a-f0-9]{32}$/.test(d.id || '') ? await kget(env, 'bolsa:' + d.id) : null; if (!b) return json({ error: 'gone' }, 404, cors);
+    if (path === '/tienda/bolsa-ver') return json({ items: b.lines }, 200, cors);
+    await bagForget(env, b.email); await env.DB.put('bolsa-no:' + await sha(b.email), '1', { expirationTtl: 60 * 60 * 24 * 365 }); return json({ ok: true }, 200, cors);
+  }
+  const s = (v, n) => String(v == null ? '' : v).trim().slice(0, n), email = lc(s(d.email, 160));
+  if (d.consent !== true || !SHOP_MAIL.test(email) || !TILL_HOST.test(d.host || '') || !Array.isArray(d.items) || !d.items.length) return json({ error: 'data' }, 400, cors);
+  const who = await sha(email); if (await env.DB.get('bolsa-no:' + who) || !await under(env, 'rl:bolsa-de:' + who, 12)) return json({ ok: true }, 200, cors);
+  const r = await fetch(`https://${d.host}/api/tienda/calcular`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: d.items.slice(0, 15) }) }).catch(() => null), q = r && r.ok ? await r.json().catch(() => null) : null;
+  if (!q || !Array.isArray(q.lines) || !q.lines.length) return json({ error: 'items' }, 400, cors);
+  const asked = d.items, lines = q.lines.slice(0, 15).map(l => ({ id: s(l.variantId, 160), productId: s(l.productId, 120), name: s(l.title, 160), variant: s(l.variant, 200), image: /^https:\/\/[^\s"'<>]+$/.test(l.image || '') ? l.image : '', price: (Number(l.unit) || 0) / 100, quantity: Math.max(1, Math.min(10, +l.qty || 1)), ...(l.bordado ? { bordado: { id: s(l.bordado.id, 90), text: s(l.bordado.text, 160), price: +l.bordado.price || 0 } } : {}), ...(() => { const m = asked.find(i => i && i.medida && i.productId === l.productId && i.variantId === l.variantId); return m && !l.bordado ? { medida: { id: s(m.medida, 300), text: s(l.medida && l.medida.text, 200), price: +(l.medida && l.medida.price) || 0 } } : {}; })() }));
+  const old = await env.DB.get('bolsa-de:' + who), was = old ? await kget(env, 'bolsa:' + old) : null, t = Date.now();
+  const b = { id: was ? was.id : rid(16), email, name: plainBit(d.name, 60), lines, total: (Number(q.subtotal) || 0) / 100, at: t, sent: was ? was.sent : 0, test: d.test === true };
+  await bagPut(env, b, b.sent >= 2 ? 0 : t + (b.sent ? BAG_NEXT : BAG_FIRST)); await env.DB.put('bolsa-de:' + who, b.id, { expirationTtl: BAG_LIFE }); return json({ ok: true }, 200, cors);
+}
+function bagMail(env, origin, b) {
+  const site = SITE(env) + '/#/bolsa?b=' + b.id, first = b.name.split(' ')[0], again = b.sent > 0, { INK, MUT, LINE, F } = PAPER, cell = `border-bottom:1px solid ${LINE};font-family:${F};font-size:15px;line-height:1.4;padding:12px 0;color:${INK}`;
+  const items = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:4px 0 6px">${b.lines.map(i => `<tr>${i.image ? `<td width="96" valign="top" style="width:96px;${cell}"><img src="${esc(i.image)}" width="82" alt="" style="display:block;width:82px;height:auto;border:0;background:#ECE8D8"></td>` : ''}<td valign="top" align="left"${i.image ? '' : ' colspan="2"'} style="${cell};padding-right:12px">${esc(i.name)}<div style="font-size:13.5px;color:${MUT}">${esc([i.variant, i.bordado && i.bordado.text, i.medida && i.medida.text, i.quantity > 1 ? i.quantity + ' unidades' : ''].filter(Boolean).join(', '))}</div></td><td valign="top" align="right" style="${cell};white-space:nowrap">${money(i.price * i.quantity)}</td></tr>`).join('')}</table>`;
+  const say = again ? 'Seguimos guardando lo que elegiste. Es el último aviso que te mandamos sobre esta bolsa.' : 'Lo que elegiste sigue en tu bolsa, tal como lo dejaste. Si algo no te quedó claro (la talla, el envío o el pago), responde a este email y te ayudamos.';
+  return { subject: again ? 'Tu bolsa de Santoro, por si la quieres' : 'Tu bolsa te espera en Santoro', html: leadShell(origin, again ? 'Último aviso' : 'La hemos guardado', `${first ? esc(first) + ', tu' : 'Tu'} bolsa te espera`, `<p style="margin:0 0 16px">${say}</p>${leadHead('En tu bolsa')}${items}<div style="padding-top:22px">${leadBtn('Volver a mi bolsa', site)}${leadBtn('Preguntar por WhatsApp', 'https://wa.me/34621309048', false)}</div>`, '', `Recibes este email porque marcaste «Guárdame la bolsa» al comprar. <a href="${esc(site + '&fin=1')}" style="color:${PAPER.W}">No quiero más avisos</a>.`, false) };
+}
+/* lo llama el reloj cada 10 minutos */
+async function bagsGo(env, origin, t = Date.now()) {
+  const h = madridHour(t); if (h < 9 || h >= 21) return; const l = await env.DB.list({ prefix: 'bolsa:', limit: 1000 });
+  for (const k of (l.keys || []).filter(k => k.metadata && k.metadata.n && k.metadata.n <= t).slice(0, 10)) {
+    const b = await kget(env, k.name); if (!b || b.sent >= 2) continue; const m = bagMail(env, origin, b); b.sent++; await bagPut(env, b, b.sent < 2 ? t + BAG_NEXT : 0); // se apunta antes de mandar: si algo falla no se repite
+    try { await sendTracked(env, origin, { from: env.SHOP_FROM || 'contacto@hanifhawlader.com', to: b.email, name: b.name || b.email, subject: (b.test ? '[Prueba] ' : '') + m.subject, html: m.html, track: { open: false, click: false } }); } catch (e) { console.error('bolsa', e.message); }
+  }
+}
+/* la lista para el ERP */
+async function bagList(req, env) {
+  const o = req.headers.get('origin') || '', ok = ERP_ORIGINS.some(r => r.test(o)), cors = ok ? { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization, x-santoro-sello', vary: 'origin' } : {};
+  if (req.method === 'OPTIONS') return new Response(null, { status: ok ? 204 : 403, headers: cors }); if (!ok || req.method !== 'POST') return json({ error: 'origin' }, 403, cors);
+  if (!await erpUser(env, (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''), req.headers.get('x-santoro-sello'))) return json({ error: 'login' }, 401, cors);
+  const l = await env.DB.list({ prefix: 'bolsa:', limit: 200 }), all = await Promise.all((l.keys || []).slice(0, 100).map(k => kget(env, k.name).then(b => b && { ...b, next: (k.metadata && k.metadata.n) || 0 }))); return json({ bags: all.filter(Boolean).sort((a, b) => b.at - a.at) }, 200, cors);
 }
 
 /* ---------------- tarjeta regalo comprada en la web ----------------
@@ -816,6 +866,8 @@ export default {
       if (path.startsWith('/puerta/')) return gate(req, env, origin, path, ctx);
       if (path === '/portal/pedido') return againNotice(req, env, origin);
       if (path === '/tienda/pedido') return shopOrder(req, env, origin);
+      if (/^\/tienda\/bolsa(-ver|-fin)?$/.test(path)) return bag(req, env, path);
+      if (path === '/tienda/bolsas') return bagList(req, env);
       if (path === '/tienda/tarjeta') return shopCard(req, env, origin);
       if (path === '/auth/login') {
         if (!env.CLIENT_ID || !env.TENANT_ID || !env.CLIENT_SECRET) return new Response('Faltan CLIENT_ID, TENANT_ID o CLIENT_SECRET en Settings → Variables and Secrets.', { status: 500 });
@@ -852,5 +904,5 @@ export default {
       return new Response('Not found', { status: 404 });
     } catch (e) { return new Response('Error: ' + e.message, { status: 500 }); }
   },
-  async scheduled(ev, env, ctx) { ctx.waitUntil(cron(env).catch(() => {})); }
+  async scheduled(ev, env, ctx) { ctx.waitUntil(cron(env).catch(() => {})); ctx.waitUntil(env.DB.get('origin').then(o => bagsGo(env, o || '')).catch(e => console.error('bolsas', e.message))); }
 };
