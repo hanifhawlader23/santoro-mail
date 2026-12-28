@@ -224,3 +224,29 @@ test('a bag needs the tick, real garments and our own page; the list is only for
   await withTill(async () => { assert.equal((await call(env, '/tienda/bolsa', { ...bagAsk, consent: false })).status, 400); assert.equal((await call(env, '/tienda/bolsa', { ...bagAsk, host: 'evil.example' })).status, 400); assert.equal((await call(env, '/tienda/bolsa', bagAsk, { origin: 'https://evil.example' })).status, 403); }); await withTill(async () => assert.equal((await call(env, '/tienda/bolsa', bagAsk)).status, 400), null); assert.ok(none());
   await withTill(() => call(env, '/tienda/bolsa', bagAsk)); assert.equal((await call(env, '/tienda/bolsas', {}, E)).status, 401); const l = await (await call(env, '/tienda/bolsas', {}, { ...E, authorization: 'Bearer ' + await token() })).json(); assert.equal(l.bags[0].email, 'nadia@correo.example'); assert.equal(l.bags[0].total, 11.9);
 });
+
+const insta = (env, seen) => { const real = globalThis.fetch; globalThis.fetch = async (url, o = {}) => { url = String(url); if (!url.includes('instagram.com')) return real(url, o); const b = o.body ? Object.fromEntries(new URLSearchParams(o.body)) : {}; seen.push([url.split('?')[0], b]);
+  if (url.includes('api.instagram.com/oauth')) return Response.json({ data: [{ access_token: 'short', user_id: '17840000000000001' }] }); if (url.includes('/access_token') || url.includes('/refresh_access_token')) return Response.json({ access_token: 'long' + seen.length, expires_in: 5184000 }); if (url.includes('/me?')) return Response.json({ user_id: '17840000000000001', username: 'santoro.es' });
+  if (url.endsWith('/media')) return seen.bad ? Response.json({ error: { message: 'no', code: seen.bad } }, { status: 400 }) : Response.json({ id: 'box1' }); if (url.endsWith('/media_publish')) return Response.json({ id: 'post1' }); if (url.includes('fields=permalink')) return Response.json({ permalink: 'https://www.instagram.com/p/abc/' }); if (url.includes('status_code')) return Response.json({ status_code: 'FINISHED' }); throw new Error('red: ' + url); }; return () => { globalThis.fetch = real; }; };
+const erp = { origin: 'https://santoro-erp.pages.dev' };
+test('Instagram: he connects once and a post leaves once, with its picture where Instagram can fetch it', async () => {
+  const seen = [], env = mk({ IG_APP_ID: '1', IG_APP_SECRET: 's', IG_WAIT: 0 }), stop = insta(env, seen), h = { ...erp, authorization: 'Bearer ' + await token() }; try {
+    assert.equal((await (await call(env, '/redes/estado', {}, h)).json()).on, false); assert.equal((await call(env, '/redes/publicar', {}, h)).status, 409);
+    const { url } = await (await call(env, '/redes/conectar', {}, h)).json(), st = new URL(url).searchParams.get('state'); assert.ok(url.startsWith('https://www.instagram.com/oauth/authorize?') && url.includes('instagram_business_content_publish')); assert.ok(!url.includes('IG_APP_SECRET'));
+    const go = s => worker.fetch(new Request('https://mail.test/redes/vuelta?code=abc%23_&state=' + s), env, { waitUntil() {} }); assert.equal((await go('x'.repeat(30))).status, 400);
+    const back = await go(st); assert.equal(back.headers.get('location'), 'https://santoro-erp.pages.dev/?instagram=si#classic/social'); assert.equal(seen[0][1].code, 'abc'); assert.equal((await go(st)).status, 400); // each step is used once
+    const now = await (await call(env, '/redes/estado', {}, h)).json(); assert.deepEqual([now.on, now.name], [true, 'santoro.es']); assert.ok(!JSON.stringify(now).includes('long'));
+    const post = { image: jpg, text: 'Polo Somo', once: 'aaaaaaaaaaaa' }, r = await (await call(env, '/redes/publicar', post, h)).json(); assert.equal(r.link, 'https://www.instagram.com/p/abc/'); assert.equal((await (await call(env, '/redes/publicar', post, h)).json()).link, r.link); assert.equal(seen.filter(x => x[0].endsWith('/media_publish')).length, 1);
+    const pic = seen.find(x => x[0].endsWith('/media'))[1].image_url, img = await worker.fetch(new Request(pic), env, { waitUntil() {} }); assert.equal(img.headers.get('content-type'), 'image/jpeg');
+    await call(env, '/redes/publicar', { ...post, kind: 'historia', once: 'bbbbbbbbbbbb' }, h); assert.equal(seen.filter(x => x[0].endsWith('/media')).at(-1)[1].media_type, 'STORIES');
+  } finally { stop(); }
+});
+test('Instagram: only the ERP, only pictures, a refusal can be tried again and a lost permission asks to connect', async () => {
+  const seen = [], env = mk({ IG_APP_ID: '1', IG_APP_SECRET: 's', IG_WAIT: 0 }), stop = insta(env, seen), h = { ...erp, authorization: 'Bearer ' + await token() }; try {
+    assert.equal((await call(env, '/redes/estado', {}, { ...h, origin: 'https://evil.example' })).status, 403); assert.equal((await call(env, '/redes/publicar', {}, erp)).status, 401); assert.equal((await call(env, '/redes/estado', {}, { ...erp, authorization: 'Bearer ' + await token({ email: 'x@evil.example' }) })).status, 401);
+    assert.equal((await call(mk(), '/redes/conectar', {}, h)).status, 409); const ok = { id: '17840000000000001', name: 'santoro.es', token: 't', until: Date.now() + 9e8 }; await env.DB.put('redes:instagram', JSON.stringify(ok));
+    assert.equal((await call(env, '/redes/publicar', { image: 'data:text/html;base64,PGI+', once: 'cccccccccccc' }, h)).status, 400); seen.bad = 1; const p = { image: jpg, text: 'x', once: 'dddddddddddd' }; assert.equal((await call(env, '/redes/publicar', p, h)).status, 502); seen.bad = 0; assert.equal((await call(env, '/redes/publicar', p, h)).status, 200);
+    const jobs = []; await worker.scheduled({}, env, { waitUntil: j => jobs.push(j) }); await Promise.all(jobs); assert.notEqual(JSON.parse(await env.DB.get('redes:instagram')).token, 't'); // it renews itself
+    seen.bad = 190; assert.equal((await (await call(env, '/redes/publicar', { ...p, once: 'eeeeeeeeeeee' }, h)).json()).error, 'cuenta'); assert.equal((await (await call(env, '/redes/estado', {}, h)).json()).on, false);
+  } finally { stop(); }
+});

@@ -937,6 +937,59 @@ async function shopCard(req, env, origin) {
   return json({ ok: true });
 }
 
+/* ---------------- Instagram desde el ERP ----------------
+ * Hanif conecta su propia cuenta profesional una vez (Instagram Login) y el ERP publica en ella. La app de Meta es suya
+ * y solo sirve a su cuenta, así que no necesita revisión de Meta. Las dos claves de la app las pone él en Cloudflare:
+ * IG_APP_ID e IG_APP_SECRET. El permiso dura 60 días y se renueva solo; nunca sale de aquí. */
+const IG = 'https://graph.instagram.com', IG_KEY = 'redes:instagram', IG_SCOPE = 'instagram_business_basic,instagram_business_content_publish', IG_ID = /^[\w.]{1,40}$/;
+async function igAsk(url, o) { const r = await fetch(url, o), d = await r.json().catch(() => ({})); if (!r.ok || d.error) { const e = new Error((d.error && (d.error.error_user_msg || d.error.message)) || d.error_message || 'instagram ' + r.status); e.code = d.error && d.error.code; throw e; } return d; }
+const igForm = o => ({ method: 'POST', body: new URLSearchParams(o) });
+async function redes(req, env, origin, path) {
+  const o = req.headers.get('origin') || '', ok = ERP_ORIGINS.some(r => r.test(o)), cors = ok ? { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization, x-santoro-sello', 'access-control-max-age': '86400', vary: 'origin' } : {};
+  if (req.method === 'OPTIONS') return new Response(null, { status: ok ? 204 : 403, headers: cors }); if (!ok || req.method !== 'POST') return json({ error: 'origin' }, 403, cors);
+  const user = await erpUser(env, (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''), req.headers.get('x-santoro-sello')); if (!user) return json({ error: 'login' }, 401, cors);
+  const say = (d, s = 200) => json(d, s, cors), ready = !!(env.IG_APP_ID && env.IG_APP_SECRET), c = await kget(env, IG_KEY), on = !!(c && c.token && c.until > Date.now());
+  if (path === '/redes/estado') return say({ ready, on, name: on ? c.name : '', until: on ? c.until : 0, vuelta: origin + '/redes/vuelta' });
+  if (path === '/redes/quitar') { await env.DB.delete(IG_KEY); return say({ ok: true }); }
+  if (path === '/redes/conectar') {
+    if (!ready) return say({ error: 'claves' }, 409); const st = rid(24); await kput(env, 'redes:paso:' + st, { back: o }, { expirationTtl: 900 });
+    return say({ url: 'https://www.instagram.com/oauth/authorize?' + new URLSearchParams({ client_id: env.IG_APP_ID, redirect_uri: origin + '/redes/vuelta', response_type: 'code', scope: IG_SCOPE, state: st }) });
+  }
+  if (path !== '/redes/publicar') return say({ error: 'paso' }, 404); if (!on) return say({ error: 'cuenta' }, 409);
+  const raw = await req.text(); if (raw.length > 9000000) return say({ error: 'too_large' }, 413); let d; try { d = JSON.parse(raw); } catch { return say({ error: 'bad_json' }, 400); }
+  const data = String(d.image || '').replace(/^data:image\/jpeg;base64,/, ''); if (!/^\/9j\/[A-Za-z0-9+/]+=*$/.test(data)) return say({ error: 'imagen' }, 400);
+  const story = d.kind === 'historia', once = 'redes:once:' + String(d.once || '').replace(/[^\w-]/g, '').slice(0, 60); if (once.length < 20) return say({ error: 'once' }, 400);
+  const before = await kget(env, once); if (before) return say(before.link || before.ok ? before : { error: 'espera' }, before.ok ? 200 : 409); // dos toques seguidos publican una vez
+  if (!await under(env, 'rl:redes:' + new Date().toISOString().slice(0, 10), 25, 172800)) return say({ error: 'rate' }, 429);
+  await kput(env, once, { at: Date.now() }, { expirationTtl: 86400 });
+  const file = rid(24); await env.DB.put('redes:foto:' + file, Uint8Array.from(atob(data), x => x.charCodeAt(0)), { expirationTtl: 3600 }); // Instagram viene a buscarla
+  try {
+    const box = await igAsk(`${IG}/${c.id}/media`, igForm({ image_url: `${origin}/redes/foto/${file}.jpg`, ...(story ? { media_type: 'STORIES' } : { caption: String(d.text || '').slice(0, 2200), ...(d.alt ? { alt_text: String(d.alt).slice(0, 1000) } : {}) }), access_token: c.token }));
+    for (let i = 0; ; i++) { const s = await igAsk(`${IG}/${box.id}?fields=status_code&access_token=${encodeURIComponent(c.token)}`); if (s.status_code === 'FINISHED') break; if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED' || i > 12) throw new Error('Instagram no ha aceptado la imagen'); await new Promise(r => setTimeout(r, env.IG_WAIT ?? 1500)); }
+    const p = await igAsk(`${IG}/${c.id}/media_publish`, igForm({ creation_id: box.id, access_token: c.token })), done = { ok: true, id: p.id, link: '' };
+    await kput(env, once, done, { expirationTtl: 86400 }); // ya está publicada, pase lo que pase después
+    try { done.link = (await igAsk(`${IG}/${p.id}?fields=permalink&access_token=${encodeURIComponent(c.token)}`)).permalink || ''; await kput(env, once, done, { expirationTtl: 86400 }); } catch (e) { /* sin enlace */ }
+    return say(done);
+  } catch (e) { const b = await kget(env, once); if (b && b.ok) return say(b); await env.DB.delete(once); if (e.code === 190) { await env.DB.delete(IG_KEY); return say({ error: 'cuenta' }, 409); } return say({ error: 'instagram', detail: String(e.message).slice(0, 300) }, 502); }
+}
+/* Instagram vuelve aquí con el permiso */
+async function redesVuelta(env, url, origin) {
+  const st = url.searchParams.get('state') || '', p = /^[\w-]{20,}$/.test(st) ? await kget(env, 'redes:paso:' + st) : null; if (!p) return new Response('Ha pasado demasiado tiempo. Vuelve al ERP y pulsa Conectar otra vez.', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  await env.DB.delete('redes:paso:' + st); const back = s => Response.redirect(`${p.back}/?instagram=${s}#classic/social`, 302), code = (url.searchParams.get('code') || '').replace(/#_$/, ''); if (!code) return back('no');
+  try {
+    const a = await igAsk('https://api.instagram.com/oauth/access_token', igForm({ client_id: env.IG_APP_ID, client_secret: env.IG_APP_SECRET, grant_type: 'authorization_code', redirect_uri: origin + '/redes/vuelta', code })), short = (a.data && a.data[0]) || a;
+    const l = await igAsk(`${IG}/access_token?` + new URLSearchParams({ grant_type: 'ig_exchange_token', client_secret: env.IG_APP_SECRET, access_token: short.access_token }));
+    const me = await igAsk(`${IG}/me?` + new URLSearchParams({ fields: 'user_id,username', access_token: l.access_token })), id = String(me.user_id || short.user_id || ''); if (!/^\d{5,30}$/.test(id) || !IG_ID.test(me.username || '')) throw new Error('cuenta');
+    await kput(env, IG_KEY, { id, name: me.username, token: l.access_token, at: Date.now(), until: Date.now() + (Number(l.expires_in) || 5184000) * 1000 }); return back('si');
+  } catch (e) { console.error('instagram', e.message); return back('no'); }
+}
+async function redesFoto(env, path) { const id = path.slice(12).replace(/\.jpg$/, ''), b = /^[\w-]{20,}$/.test(id) && await env.DB.get('redes:foto:' + id, 'arrayBuffer'); return b ? new Response(b, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } }) : new Response('', { status: 404 }); }
+/* el permiso se renueva cuando le quedan menos de 25 días, una vez al día como mucho */
+async function redesAlDia(env) {
+  const c = await kget(env, IG_KEY), t = Date.now(); if (!c || c.until < t || c.until - t > 25 * 864e5 || t - (c.tried || 0) < 864e5) return; await kput(env, IG_KEY, { ...c, tried: t });
+  try { const l = await igAsk(`${IG}/refresh_access_token?` + new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: c.token })); await kput(env, IG_KEY, { ...c, tried: t, token: l.access_token, until: t + (Number(l.expires_in) || 5184000) * 1000 }); } catch (e) { console.error('instagram', e.message); }
+}
+
 /* ---------------- router ---------------- */
 export default {
   async fetch(req, env, ctx) {
@@ -972,6 +1025,9 @@ export default {
       if (path === '/tienda/pedido') return shopOrder(req, env, origin);
       if (/^\/tienda\/bolsa(-ver|-fin)?$/.test(path)) return bag(req, env, path);
       if (path === '/tienda/bolsas') return bagList(req, env);
+      if (path === '/redes/vuelta') return redesVuelta(env, url, origin);
+      if (path.startsWith('/redes/foto/')) return redesFoto(env, path);
+      if (path.startsWith('/redes/')) return redes(req, env, origin, path);
       if (path === '/tienda/tarjeta') return shopCard(req, env, origin);
       if (path === '/auth/login') {
         if (!env.CLIENT_ID || !env.TENANT_ID || !env.CLIENT_SECRET) return new Response('Faltan CLIENT_ID, TENANT_ID o CLIENT_SECRET en Settings → Variables and Secrets.', { status: 500 });
@@ -1008,5 +1064,5 @@ export default {
       return new Response('Not found', { status: 404 });
     } catch (e) { return new Response('Error: ' + e.message, { status: 500 }); }
   },
-  async scheduled(ev, env, ctx) { ctx.waitUntil(cron(env).catch(() => {})); ctx.waitUntil(env.DB.get('origin').then(o => bagsGo(env, o || '')).catch(e => console.error('bolsas', e.message))); }
+  async scheduled(ev, env, ctx) { ctx.waitUntil(cron(env).catch(() => {})); ctx.waitUntil(env.DB.get('origin').then(o => bagsGo(env, o || '')).catch(e => console.error('bolsas', e.message))); ctx.waitUntil(redesAlDia(env).catch(() => {})); }
 };
