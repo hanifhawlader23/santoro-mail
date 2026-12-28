@@ -627,16 +627,133 @@ async function passOf(token) {
     if (Date.now() - JWKS.at > 36e5 || !JWKS.keys.some(k => k.kid === head.kid)) { const r = await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'); if (!r.ok) return null; JWKS = { at: Date.now(), keys: (await r.json()).keys || [] }; }
     const jwk = JWKS.keys.find(k => k.kid === head.kid); if (!jwk) return null;
     const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
-    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, ub64(sg), new TextEncoder().encode(h + '.' + p)) ? { email: lc(c.email), project: c.aud } : null;
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, ub64(sg), new TextEncoder().encode(h + '.' + p)) ? { email: lc(c.email), project: c.aud, session: `${c.sub}_${c.auth_time}` } : null;
   } catch (e) { return null; }
 }
-async function erpUser(token) { const who = await passOf(token); return who && await isErpAdmin(who.email) ? who.email : null; }
-async function erpMail(req, env, origin) {
+async function erpUser(env, token, seal) { const who = await passOf(token); return who && await isErpAdmin(who.email) && await gateOpen(env, who, seal) ? who.email : null; }
+
+/* ---------------- el candado del ERP: un solo email, un código y la cara de Hanif ----------------
+ * El ERP entra con Google como siempre. Con el candado puesto, además:
+ *   1. en un aparato nuevo, un código de 6 cifras que solo llega al buzón de contacto@;
+ *   2. la cara (o la huella) de Hanif: una llave de acceso que vive en su aparato. Aquí solo está la parte
+ *      pública, que no sirve para entrar; su cara nunca sale del teléfono.
+ * Quien pasa los dos recibe un sello de 12 horas para esa sesión, y la base de datos no abre sin él: la
+ * pantalla se podría saltar, el sello no. El secreto con el que se sella nace aquí y no está en el código. */
+const GATE = 'puerta:v1', GATE_RP = 'santoro-erp.pages.dev', GATE_HOURS = 12, GATE_DEVICE = 60 * 60 * 24 * 30, te = t => new TextEncoder().encode(t);
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), sha = async t => hex(await crypto.subtle.digest('SHA-256', typeof t === 'string' ? te(t) : t));
+const u64 = b => b64(new Uint8Array(b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const same = (a, b) => { a = String(a); b = String(b); let n = a.length ^ b.length; for (let i = 0; i < a.length; i++) n |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1)); return n === 0; };
+const sealOf = (secret, session, until) => sha(`${secret}|${session}|${until}`);
+/* el sello de la sesión que manda el ERP, comprobado sin leer nada más */
+async function gateOpen(env, who, pass) { const g = await kget(env, GATE); if (!g || !g.on) return true; const [until, seal] = String(pass || '').split('.'); return who.email === g.email && +until > Date.now() && !!seal && same(seal, await sealOf(g.secret, who.session, until)); }
+/* la firma de una llave de acceso llega en DER y WebCrypto la quiere en 64 bytes seguidos */
+function derToRaw(d) { const out = new Uint8Array(64); let i = 2 + (d[1] & 0x80 ? d[1] & 0x7f : 0); for (const end of [32, 64]) { if (d[i] !== 2) throw new Error('der'); const n = d[i + 1]; let v = d.subarray(i + 2, i + 2 + n); i += 2 + n; while (v.length > 32 && v[0] === 0) v = v.subarray(1); if (v.length > 32) throw new Error('der'); out.set(v, end - v.length); } return out; }
+/* lo que firma el aparato tiene que ser de esta casa, de este momento, y con la persona reconocida (UV) */
+async function gateSaid(d, type, challenge) {
+  const raw = ub64(String(d.client || '')), c = JSON.parse(new TextDecoder().decode(raw)), a = ub64(String(d.auth || ''));
+  if (c.type !== type || c.challenge !== challenge || !ERP_ORIGINS.some(r => r.test(c.origin)) || c.crossOrigin === true) return null;
+  if (a.length < 37 || hex(a.subarray(0, 32)) !== await sha(GATE_RP) || (a[32] & 5) !== 5) return null;
+  return { raw, a };
+}
+const keyIn = (alg, spki) => crypto.subtle.importKey('spki', ub64(spki), alg === -7 ? { name: 'ECDSA', namedCurve: 'P-256' } : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+async function gateFace(d, challenge, keys) {
+  try {
+    const k = keys.find(x => x.id === d.id), said = k && await gateSaid(d, 'webauthn.get', challenge); if (!said) return null;
+    const msg = new Uint8Array(said.a.length + 32); msg.set(said.a); msg.set(new Uint8Array(await crypto.subtle.digest('SHA-256', said.raw)), said.a.length);
+    const sig = ub64(String(d.sig || '')), key = await keyIn(k.alg, k.pub);
+    return await crypto.subtle.verify(k.alg === -7 ? { name: 'ECDSA', hash: 'SHA-256' } : 'RSASSA-PKCS1-v1_5', key, k.alg === -7 ? derToRaw(sig) : sig, msg) ? k : null;
+  } catch (e) { return null; }
+}
+async function gateKey(d, challenge) {
+  try {
+    const said = await gateSaid(d, 'webauthn.create', challenge), alg = d.alg === -7 || d.alg === -257 ? d.alg : 0; if (!said || !alg || !(said.a[32] & 64)) return null;
+    const n = said.a[53] * 256 + said.a[54], id = u64(said.a.subarray(55, 55 + n)); if (!n || id !== d.id) return null;
+    await keyIn(alg, String(d.pub)); return { id, alg, pub: String(d.pub), name: lead1(d.name, 60) || 'Aparato', at: new Date().toISOString() };
+  } catch (e) { return null; }
+}
+const lead1 = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, n);
+async function gateLog(env, req, email, ok, what, device) {
+  const l = await kget(env, 'puerta:log', []), cf = req.cf || {};
+  l.unshift({ at: new Date().toISOString(), email: lead1(email, 120), ok, what, device: lead1(device, 60), place: lead1([cf.city, cf.country].filter(Boolean).join(', '), 80) });
+  await kput(env, 'puerta:log', l.slice(0, 80), { expirationTtl: 60 * 60 * 24 * 90 });
+}
+async function gateMail(env, origin, to, subject, title, inner) { await sendTracked(env, origin, { from: 'contacto@hanifhawlader.com', to, name: 'Hanif Hawlader', subject, html: leadShell(origin, 'ERP de Santoro', title, inner, '', '', false), track: { open: false, click: false } }); }
+async function gate(req, env, origin, path, ctx) {
   const o = req.headers.get('origin') || '', okO = ERP_ORIGINS.some(r => r.test(o));
-  const cors = okO ? { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400', vary: 'origin' } : {};
+  const cors = okO ? { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization, x-santoro-sello', 'access-control-max-age': '86400', vary: 'origin' } : {};
   if (req.method === 'OPTIONS') return new Response(null, { status: okO ? 204 : 403, headers: cors });
   if (!okO || req.method !== 'POST') return json({ error: 'origin' }, 403, cors);
-  const user = await erpUser((req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')); if (!user) return json({ error: 'login' }, 401, cors);
+  const say = (d, s = 200) => json(d, s, cors), who = await passOf((req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')); if (!who) return say({ error: 'login' }, 401);
+  const text = await req.text(); if (text.length > 20000) return say({ error: 'too_large' }, 413); let d; try { d = JSON.parse(text) || {}; } catch { return say({ error: 'bad_json' }, 400); }
+  const step = path.slice(8), device = lead1(d.name, 60), g = await kget(env, GATE), day = new Date().toISOString().slice(0, 10), box = allowed(env);
+
+  // Una cuenta que no es de aquí: se apunta, se avisa (tres veces al día como mucho) y se queda fuera
+  if (!await isErpAdmin(who.email) || (g && g.on && g.email !== who.email)) {
+    if (await under(env, 'rl:puerta-no:' + (req.headers.get('cf-connecting-ip') || ''), 10) && await under(env, 'rl:puerta-no-dia:' + day, 100, 172800)) {
+      await gateLog(env, req, who.email, false, 'cuenta', device);
+      if (await under(env, 'rl:puerta-aviso:' + day, 3, 172800)) ctx.waitUntil(gateMail(env, origin, box, 'Otra cuenta ha intentado entrar en el ERP', 'No ha entrado', leadRows([['Cuenta', who.email], ['Aparato', device || '-'], ['Hora', new Date().toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })]])).catch(() => {}));
+    }
+    return say({ error: 'cuenta' }, 403);
+  }
+  const ask = async x => { const id = rid(), challenge = u64(crypto.getRandomValues(new Uint8Array(32))); await kput(env, 'puerta:reto:' + id, { ...x, challenge, session: who.session }, { expirationTtl: 600 }); return { reto: id, challenge, rp: GATE_RP, user: u64(te((await sha(who.email)).slice(0, 32))), email: who.email, llaves: x.kind === 'cara' ? g.keys.map(k => k.id) : [] }; };
+  const take = async kind => { const id = String(d.reto || ''), k = 'puerta:reto:' + id, r = /^[0-9a-f]{32}$/.test(id) ? await kget(env, k) : null; if (!r || r.kind !== kind || r.session !== who.session) return null; await env.DB.delete(k); return r; };
+  const pass = async s => { const until = Date.now() + GATE_HOURS * 36e5; return { until, sello: await sealOf(s.secret, who.session, until) }; };
+  const remember = async s => { const t = rid(24); s.devices = [{ h: await sha(t), name: device, at: new Date().toISOString() }, ...(s.devices || [])].slice(0, 12); return t; };
+  const newRescue = async s => { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', c = [...crypto.getRandomValues(new Uint8Array(20))].map(x => a[x % 31]).join(''); s.rescue = await sha(s.secret + c); return c.match(/.{5}/g).join('-'); };
+  const fresh = x => Date.now() - Date.parse(x.at) < GATE_DEVICE * 1000, on = !!(g && g.on), sealed = on && await gateOpen(env, who, req.headers.get('x-santoro-sello'));
+
+  if (step === 'entrar') { // ¿por qué paso va?
+    if (!on) return say({ on: false });
+    const h = d.aparato ? await sha(String(d.aparato)) : ''; return h && (g.devices || []).some(x => x.h === h && fresh(x)) ? say({ on: true, paso: 'cara', ...await ask({ kind: 'cara' }) }) : say({ on: true, paso: 'codigo' });
+  }
+  if (step === 'codigo') {
+    if (!await under(env, 'rl:puerta-cod:' + who.email, 6, 3600)) return say({ error: 'rate' }, 429);
+    const id = rid(), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0'); await kput(env, 'puerta:cod:' + id, { h: await sha(id + code), session: who.session, tries: 0 }, { expirationTtl: 600 });
+    try { await gateMail(env, origin, box, `${code} es tu código para el ERP`, 'Tu código', `<p style="margin:0 0 18px;text-align:center;font-size:40px;line-height:1.2;letter-spacing:.22em;color:${PAPER.W};font-weight:600">${code}</p>${leadRows([['Vale', '10 minutos'], ['Aparato', device || '-']])}<p style="margin:16px 0 0"><b>¿No has sido tú?</b> No se lo des a nadie y cambia la contraseña de tu cuenta de Google.</p>`); } catch (e) { return say({ error: 'mail' }, 502); }
+    return say({ codigo: id, a: box.replace(/^(.{3}).*(@.*)$/, '$1…$2') });
+  }
+  if (step === 'comprobar') {
+    const id = String(d.codigo || ''), k = 'puerta:cod:' + id, r = /^[0-9a-f]{32}$/.test(id) ? await kget(env, k) : null; if (!r || r.session !== who.session || r.tries >= 5) return say({ error: 'caducado' }, 410);
+    if (!same(r.h, await sha(id + String(d.cifras || '').replace(/\D/g, '')))) { await kput(env, k, { ...r, tries: r.tries + 1 }, { expirationTtl: 600 }); await gateLog(env, req, who.email, false, 'codigo', device); return say({ error: 'codigo', quedan: 4 - r.tries }, 403); }
+    await env.DB.delete(k); return say({ paso: on ? 'cara' : 'nueva', ...await ask({ kind: on ? 'cara' : 'nueva', code: true }) });
+  }
+  if (step === 'cara') {
+    const r = on && await take('cara'); if (!r) return say({ error: 'caducado' }, 410);
+    const k = await gateFace(d, r.challenge, g.keys); if (!k) { await gateLog(env, req, who.email, false, 'cara', device); return say({ error: 'cara' }, 403); }
+    const out = await pass(g); if (r.code) { out.aparato = await remember(g); await kput(env, GATE, g); ctx.waitUntil(gateMail(env, origin, box, 'Un aparato nuevo ha entrado en el ERP', 'Aparato nuevo', leadRows([['Aparato', device || '-'], ['Hora', new Date().toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })]]) + '<p style="margin:16px 0 0"><b>¿No has sido tú?</b> Quítalo en el ERP, en Seguridad.</p>').catch(() => {})); }
+    await gateLog(env, req, who.email, true, 'cara', device); return say(out);
+  }
+  if (step === 'rescate') { // sin teléfono: el código del email y el papel que guardó
+    if (!on || !await under(env, 'rl:puerta-resc:' + day, 8, 172800)) return say({ error: 'rate' }, 429);
+    const r = await take('cara'); if (!r || !r.code) return say({ error: 'caducado' }, 410);
+    if (!same(g.rescue, await sha(g.secret + String(d.papel || '').toUpperCase().replace(/[^A-Z0-9]/g, '')))) { await gateLog(env, req, who.email, false, 'rescate', device); return say({ error: 'papel', ...await ask({ kind: 'cara', code: true }) }, 403); }
+    return say({ paso: 'nueva', ...await ask({ kind: 'nueva', code: true, paper: true }) });
+  }
+  if (step === 'otra') return sealed ? say(await ask({ kind: 'nueva' })) : say({ error: 'sello' }, 403);
+  if (step === 'nueva') {
+    const r = await take('nueva'); if (!r || (on ? !sealed && !r.paper : !r.code)) return say({ error: 'caducado' }, 410);
+    const key = await gateKey(d, r.challenge); if (!key) return say({ error: 'cara' }, 403);
+    const s = on ? g : { email: who.email, secret: g && g.email === who.email ? g.secret : rid(32), keys: [], devices: [], on: false }; s.keys = [key, ...s.keys.filter(k => k.id !== key.id)].slice(0, 8);
+    const out = await pass(s); out.aparato = await remember(s); if (!on || r.paper) out.rescate = await newRescue(s); if (!on) { out.secreto = s.secret; out.email = s.email; }
+    await kput(env, GATE, s); await gateLog(env, req, who.email, true, on ? 'nueva' : 'candado', device); return say(out);
+  }
+  if (step === 'puesto') { // el ERP ya ha guardado el secreto en la base de datos: desde ahora manda el candado
+    if (on) return say({ ok: true }); if (!g || g.email !== who.email || !same(d.sello, await sealOf(g.secret, who.session, d.until)) || !(+d.until > Date.now())) return say({ error: 'sello' }, 403);
+    await kput(env, GATE, { ...g, on: true }); return say({ ok: true });
+  }
+  if (step === 'registro' || step === 'quitar') {
+    if (on && !sealed) return say({ error: 'sello' }, 403);
+    if (step === 'quitar' && on) { const id = String(d.id || ''); if (g.keys.some(k => k.id === id)) { if (g.keys.length < 2) return say({ error: 'ultima' }, 409); g.keys = g.keys.filter(k => k.id !== id); } g.devices = g.devices.filter(x => x.h !== id); await kput(env, GATE, g); }
+    return say({ on, email: on ? g.email : '', log: await kget(env, 'puerta:log', []), llaves: on ? g.keys.map(({ id, name, at }) => ({ id, name, at })) : [], aparatos: on ? g.devices.filter(fresh).map(x => ({ id: x.h, name: x.name, at: x.at })) : [] });
+  }
+  return say({ error: 'paso' }, 404);
+}
+async function erpMail(req, env, origin) {
+  const o = req.headers.get('origin') || '', okO = ERP_ORIGINS.some(r => r.test(o));
+  const cors = okO ? { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization, x-santoro-sello', 'access-control-max-age': '86400', vary: 'origin' } : {};
+  if (req.method === 'OPTIONS') return new Response(null, { status: okO ? 204 : 403, headers: cors });
+  if (!okO || req.method !== 'POST') return json({ error: 'origin' }, 403, cors);
+  const user = await erpUser(env, (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''), req.headers.get('x-santoro-sello')); if (!user) return json({ error: 'login' }, 401, cors);
   const raw = await req.text(); if (raw.length > 3600000) return json({ error: 'too_large' }, 413, cors);
   let d; try { d = JSON.parse(raw); } catch { return json({ error: 'bad_json' }, 400, cors); }
   const s = (v, n = 300) => String(v == null ? '' : v).trim().slice(0, n), to = lc(s(d.to, 160));
@@ -800,6 +917,7 @@ export default {
       if (path === '/api/pedido' && req.method === 'POST') return webhook(req, env, origin);
       if (path === '/lead') return lead(req, env, origin, ctx);
       if (path === '/erp/mail') return erpMail(req, env, origin);
+      if (path.startsWith('/puerta/')) return gate(req, env, origin, path, ctx);
       if (path === '/portal/pedido') return againNotice(req, env, origin);
       if (path === '/tienda/pedido') return shopOrder(req, env, origin);
       if (path === '/tienda/tarjeta') return shopCard(req, env, origin);

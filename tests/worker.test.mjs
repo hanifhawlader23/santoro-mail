@@ -150,3 +150,56 @@ test('a club that asks for an account: Hanif hears about it, whoever asks gets a
     sent = []; text = ''; assert.equal((await go(mk())).status, 404); text = 'Alta en el Club\nClub'; owner = 'otra@x.example'; assert.equal((await go(mk())).status, 404); assert.equal(sent.length, 0);
   } finally { globalThis.fetch = old; }
 });
+
+// ---------- el candado del ERP ----------
+const enc = t => new TextEncoder().encode(t), cat = (...a) => Buffer.concat(a.map(x => Buffer.from(x))), s256 = async x => Buffer.from(await subtle.digest('SHA-256', x));
+/** un teléfono de mentira: hace llaves de acceso y firma con ellas como lo haría uno de verdad */
+async function phone({ rp = 'santoro-erp.pages.dev', origin = 'https://santoro-erp.pages.dev', flags = 5, rsa = false } = {}) {
+  const p = rsa ? await subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']) : await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const id = crypto.getRandomValues(new Uint8Array(20)), said = (type, challenge) => Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
+  const der = r => { const n = b => { let v = Buffer.from(b); while (v.length > 1 && v[0] === 0 && !(v[1] & 128)) v = v.subarray(1); if (v[0] & 128) v = cat([0], v); return cat([2, v.length], v); }, a = n(r.subarray(0, 32)), b = n(r.subarray(32)); return cat([48, a.length + b.length], a, b); };
+  return { id: u(id),
+    make: async challenge => ({ id: u(id), alg: rsa ? -257 : -7, pub: u(new Uint8Array(await subtle.exportKey('spki', p.publicKey))), client: u(said('webauthn.create', challenge)), auth: u(cat(await s256(enc(rp)), [flags | 64], [0, 0, 0, 0], new Uint8Array(16), [0, 20], id)), name: 'iPhone, Safari' }),
+    sign: async challenge => { const c = said('webauthn.get', challenge), a = cat(await s256(enc(rp)), [flags], [0, 0, 0, 1]), m = cat(a, await s256(c)); const sg = Buffer.from(rsa ? await subtle.sign('RSASSA-PKCS1-v1_5', p.privateKey, m) : await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, p.privateKey, m)); return { id: u(id), client: u(c), auth: u(a), sig: u(rsa ? sg : der(sg)) }; } };
+}
+const door = async (env, step, body, pass, sello, h = {}) => { const r = await call(env, '/puerta/' + step, body, { ...E, authorization: 'Bearer ' + pass, ...(sello ? { 'x-santoro-sello': sello } : {}), ...h }); return { s: r.status, ...await r.json() }; };
+const mailed = () => sent.at(-1).subject.match(/^(\d{6}) /)[1];
+/** pone el candado como lo hará Hanif, y devuelve todo lo que se ha llevado */
+async function lockUp(env, tel, me) {
+  const c = await door(env, 'codigo', { name: 'iPhone, Safari' }, me), k = await door(env, 'comprobar', { codigo: c.codigo, cifras: mailed() }, me); assert.equal(k.paso, 'nueva');
+  const n = await door(env, 'nueva', { reto: k.reto, ...await tel.make(k.challenge) }, me); assert.equal(n.s, 200); assert.equal((await door(env, 'puesto', { until: n.until, sello: n.sello }, me)).ok, true); return n;
+}
+test('the lock: code to the mailbox, face, seal of 12 hours that the database can check', async () => {
+  for (const rsa of [false, true]) {
+    const env = mk(), me = await token({ auth_time: 100 }), tel = await phone({ rsa }); sent = []; assert.deepEqual(await door(env, 'entrar', {}, me), { s: 200, on: false });
+    const n = await lockUp(env, tel, me); assert.equal(sent[0].toRecipients[0].emailAddress.address, 'contacto@hanifhawlader.com'); dump('codigo', sent[0]); assert.equal(n.email, 'admin@hawlader.eu'); assert.match(n.rescate, /^([A-Z2-9]{5}-){3}[A-Z2-9]{5}$/);
+    assert.equal(n.sello, (await s256(enc(`${n.secreto}|x_100|${n.until}`))).toString('hex')); assert.ok(n.until > Date.now() + 11.9 * 36e5 && n.until < Date.now() + 12.1 * 36e5);
+    // otra sesión, mismo teléfono: solo la cara. Aparato desconocido: código y cara
+    const later = await token({ auth_time: 200 }), a = await door(env, 'entrar', { aparato: n.aparato }, later); assert.equal(a.paso, 'cara'); assert.deepEqual(a.llaves, [tel.id]); const ok = await door(env, 'cara', { reto: a.reto, ...await tel.sign(a.challenge) }, later);
+    assert.equal(ok.s, 200); assert.equal(ok.secreto, undefined); assert.equal(ok.sello, (await s256(enc(`${n.secreto}|x_200|${ok.until}`))).toString('hex')); assert.equal((await door(env, 'entrar', {}, later)).paso, 'codigo'); assert.equal((await door(env, 'entrar', { aparato: 'inventado' }, later)).paso, 'codigo');
+  }
+});
+test('the lock: nothing copied, old, guessed or from another place opens it', async () => {
+  const env = mk(), me = await token({ auth_time: 1 }), tel = await phone(), n = await lockUp(env, tel, me), two = await token({ auth_time: 2 }), ask = () => door(env, 'entrar', { aparato: n.aparato }, two);
+  let a = await ask(); const good = await tel.sign(a.challenge); assert.equal((await door(env, 'cara', { reto: a.reto, ...good }, me)).s, 410, 'the question of another session');
+  assert.equal((await door(env, 'cara', { reto: a.reto, ...good }, two)).s, 200); assert.equal((await door(env, 'cara', { reto: a.reto, ...good }, two)).s, 410, 'twice'); a = await ask(); assert.equal((await door(env, 'cara', { reto: a.reto, ...good }, two)).s, 403, 'an old signature');
+  for (const bad of [await phone(), Object.assign(await phone(), { fake: tel.id })]) { a = await ask(); const x = await bad.sign(a.challenge); assert.equal((await door(env, 'cara', { reto: a.reto, ...x, id: bad.fake || x.id }, two)).s, 403, 'another phone'); }
+  for (const o of [{ flags: 1 }, { rp: 'evil.example' }, { origin: 'https://evil.example' }]) { const env2 = mk(), t = await phone(o), c = await door(env2, 'codigo', {}, me), k = await door(env2, 'comprobar', { codigo: c.codigo, cifras: mailed() }, me); assert.equal((await door(env2, 'nueva', { reto: k.reto, ...await t.make(k.challenge) }, me)).s, 403, JSON.stringify(o)); }
+  const c = await door(env, 'codigo', {}, two), right = mailed(), wrong = right === '000000' ? '000001' : '000000'; for (let i = 0; i < 5; i++) assert.equal((await door(env, 'comprobar', { codigo: c.codigo, cifras: wrong }, two)).s, 403); assert.equal((await door(env, 'comprobar', { codigo: c.codigo, cifras: right }, two)).s, 410, 'five tries and it dies');
+  for (const s of ['otra', 'registro', 'quitar']) assert.equal((await door(env, s, { id: tel.id }, two)).s, 403, s); assert.equal((await door(env, 'registro', {}, two, `${n.until}.${n.sello}`)).s, 403, 'the seal of another session'); assert.equal((await door(env, 'registro', {}, me, `${n.until + 1}.${n.sello}`)).s, 403, 'a longer seal');
+  const k = await door(env, 'codigo', {}, two), g = await door(env, 'comprobar', { codigo: k.codigo, cifras: mailed() }, two); assert.equal(g.paso, 'cara'); assert.equal((await door(env, 'nueva', { reto: g.reto, ...await (await phone()).make(g.challenge) }, two)).s, 410, 'the code alone never adds a face');
+  assert.equal((await call(env, '/puerta/entrar', {}, { origin: 'https://evil.example', authorization: 'Bearer ' + me })).status, 403); assert.equal((await door(env, 'entrar', {}, 'x.y.z')).s, 401);
+});
+test('the lock: other accounts stay out, are written down, and the ERP mail asks for the seal too', async () => {
+  const env = mk(), me = await token({ auth_time: 1 }), tel = await phone(); assert.equal((await door(env, 'entrar', { name: 'Windows, Chrome' }, await token({ email: 'intruso@x.example', sub: 'z' }))).s, 403);
+  const n = await lockUp(env, tel, me), seal = `${n.until}.${n.sello}`; sent = []; assert.equal((await door(env, 'entrar', {}, await token({ email: 'contacto@hanifhawlader.com', sub: 'y' }))).s, 403, 'only one email'); assert.equal(sent[0].subject, 'Otra cuenta ha intentado entrar en el ERP'); dump('intento', sent[0]);
+  const log = await door(env, 'registro', {}, me, seal); assert.deepEqual(log.log.map(l => [l.email, l.ok]), [['contacto@hanifhawlader.com', false], ['admin@hawlader.eu', true], ['intruso@x.example', false]]); assert.equal(log.llaves.length, 1); assert.ok(!JSON.stringify(log).includes(n.secreto));
+  sent = []; assert.equal((await call(env, '/erp/mail', mail, { ...E, authorization: 'Bearer ' + me })).status, 401); assert.equal((await call(env, '/erp/mail', mail, { ...E, authorization: 'Bearer ' + me, 'x-santoro-sello': seal })).status, 200); assert.equal(sent.length, 1);
+  for (let i = 0; i < 14; i++) await door(env, 'entrar', {}, await token({ email: `m${i}@x.example` })); assert.equal((await door(env, 'registro', {}, me, seal)).log.length, 11); assert.equal((await door(env, 'quitar', { id: tel.id }, me, seal)).s, 409, 'the last face stays');
+  const o = await door(env, 'otra', {}, me, seal), mac = await phone(); assert.equal((await door(env, 'nueva', { reto: o.reto, ...await mac.make(o.challenge) }, me, seal)).s, 200); assert.equal((await door(env, 'quitar', { id: tel.id }, me, seal)).llaves.length, 1);
+});
+test('the lock: a lost phone is solved with the mailbox and the paper, and the paper changes', async () => {
+  const env = mk(), me = await token({ auth_time: 1 }), n = await lockUp(env, await phone(), me), two = await token({ auth_time: 2 }), c = await door(env, 'codigo', {}, two); let k = await door(env, 'comprobar', { codigo: c.codigo, cifras: mailed() }, two);
+  k = await door(env, 'rescate', { reto: k.reto, papel: 'AAAAA-AAAAA-AAAAA-AAAAA' }, two); assert.equal(k.s, 403); const y = await door(env, 'rescate', { reto: k.reto, papel: n.rescate.toLowerCase() }, two); assert.equal(y.paso, 'nueva'); const tel = await phone(), z = await door(env, 'nueva', { reto: y.reto, ...await tel.make(y.challenge) }, two);
+  assert.equal(z.s, 200); assert.notEqual(z.rescate, n.rescate); assert.equal(z.secreto, undefined); const a = await door(env, 'entrar', { aparato: n.aparato }, two); assert.equal((await door(env, 'rescate', { reto: a.reto, papel: z.rescate }, two)).s, 410, 'the paper without the code of the email');
+});
