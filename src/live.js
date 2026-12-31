@@ -1,9 +1,9 @@
-/* ===== Santoro Mail · modo real (conectado a Microsoft 365 a través del servidor) ===== */
+/* ===== Vincentoro Mail · modo real (conectado a Microsoft 365 a través del servidor) ===== */
 (function(){
 const ME={email:'',name:'',ai:false};
 let prefs={};let loaded=false;let lastOpens={};
-Object.assign(T.es,{ai_off:'Para usar la IA añade ANTHROPIC_API_KEY en Cloudflare (Settings → Variables and Secrets).',login_t:'Tu correo, con estilo Santoro.',login_b:'Entrar con Microsoft',loading:'Cargando tu correo…',logout:'Cerrar sesión',live_ok:'Conectado',err:'No se pudo completar',alias_err:'Microsoft no deja enviar desde este alias. Activa «Turn on sending from aliases» en Exchange admin center o envía desde contacto@.',new_mail:'correo nuevo',brand_sent:'Te he enviado una prueba a tu bandeja'});
-Object.assign(T.bn,{ai_off:'AI চালাতে Cloudflare-এ ANTHROPIC_API_KEY যোগ করো (Settings → Variables and Secrets)।',login_t:'তোমার মেইল, Santoro স্টাইলে।',login_b:'Microsoft দিয়ে লগইন',loading:'মেইল আনছে…',logout:'লগআউট',live_ok:'কানেক্টেড',err:'করা গেল না',alias_err:'Microsoft এই এলিয়াস থেকে পাঠাতে দিচ্ছে না। Exchange admin center-এ «Turn on sending from aliases» চালু করো, অথবা contacto@ থেকে পাঠাও।',new_mail:'নতুন মেইল',brand_sent:'তোমার ইনবক্সে একটা টেস্ট পাঠিয়েছি'});
+Object.assign(T.es,{ai_off:'Para usar la IA añade ANTHROPIC_API_KEY en Cloudflare (Settings → Variables and Secrets).',login_t:'Tu correo, con estilo Vincentoro.',login_b:'Entrar con Microsoft',loading:'Cargando tu correo…',logout:'Cerrar sesión',live_ok:'Conectado',err:'No se pudo completar',alias_err:'Microsoft no deja enviar desde este alias. Activa «Turn on sending from aliases» en Exchange admin center o envía desde contacto@.',new_mail:'correo nuevo',brand_sent:'Te he enviado una prueba a tu bandeja'});
+Object.assign(T.bn,{ai_off:'AI চালাতে Cloudflare-এ ANTHROPIC_API_KEY যোগ করো (Settings → Variables and Secrets)।',login_t:'তোমার মেইল, Vincentoro স্টাইলে।',login_b:'Microsoft দিয়ে লগইন',loading:'মেইল আনছে…',logout:'লগআউট',live_ok:'কানেক্টেড',err:'করা গেল না',alias_err:'Microsoft এই এলিয়াস থেকে পাঠাতে দিচ্ছে না। Exchange admin center-এ «Turn on sending from aliases» চালু করো, অথবা contacto@ থেকে পাঠাও।',new_mail:'নতুন মেইল',brand_sent:'তোমার ইনবক্সে একটা টেস্ট পাঠিয়েছি'});
 
 async function A(path,opt={}){
   const r=await fetch('/api'+path,{method:opt.method||'GET',headers:{'content-type':'application/json'},credentials:'same-origin',body:opt.body?JSON.stringify(opt.body):undefined});
@@ -20,7 +20,7 @@ function showLogin(){
   el=document.createElement('div');el.id='login';
   el.style.cssText='position:fixed;inset:0;z-index:200;background:var(--acc);color:var(--on);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:30px;text-align:center';
   el.innerHTML=`<svg viewBox="0 0 900 843" style="width:110px;height:103px;color:var(--on)"><use href="#rider"/></svg>
-   <div style="letter-spacing:.42em;font-size:15px">SANTORO</div><div style="font-size:11px;letter-spacing:.2em;opacity:.7">MAIL</div>
+   <div style="letter-spacing:.42em;font-size:15px">VINCENTORO</div><div style="font-size:11px;letter-spacing:.2em;opacity:.7">MAIL</div>
    <div style="font-size:14px;opacity:.85;margin-top:10px">${t('login_t')}</div>
    <a href="/auth/login" style="margin-top:14px;background:var(--on);color:var(--acc);text-decoration:none;border-radius:8px;padding:13px 26px;font-size:14px;letter-spacing:.06em;display:inline-flex;gap:10px;align-items:center">
     <svg viewBox="0 0 21 21" width="16" height="16"><rect x="1" y="1" width="9" height="9" fill="#5B1A2C"/><rect x="11" y="1" width="9" height="9" fill="#5B1A2C" opacity=".75"/><rect x="1" y="11" width="9" height="9" fill="#5B1A2C" opacity=".75"/><rect x="11" y="11" width="9" height="9" fill="#5B1A2C" opacity=".5"/></svg>${t('login_b')}</a>`;
@@ -38,7 +38,7 @@ function detectAliases(raw){const found=new Set();
   raw.forEach(x=>[...(x.to||[]),...(x.cc||[])].forEach(a=>{a=lc(a);if(a.endsWith('@'+DOM))found.add(a)}));
   let added=0;found.forEach(e=>{const a=ALIASES.find(z=>z.email===e);if(a){if(!a.main&&!a.seen){a.seen=true;added++}}else{ALIASES.push({email:e,id:'santoro',seen:true,lbl:e.split('@')[0].replace(/^./,c=>c.toUpperCase()),desc:''});added++}});
   return added}
-/* Mac app bridge (Santoro Mail.app): native notifications + Dock badge */
+/* Mac app bridge (Vincentoro Mail.app): native notifications + Dock badge */
 const NATIVE=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.santoro;
 const nativeMsg=m=>{try{NATIVE&&NATIVE.postMessage(m)}catch(e){}};
 const CATN={prov:'Proveedores',cli:'Clientes',ped:'Pedidos',col:'Colaboraciones'};
@@ -160,7 +160,7 @@ async function poll(){
     for(const r of trk){const n=r.opens.filter(o=>!o.auto).length,prev=lastOpens[r.id];
       if(prev!=null&&n>prev)nativeMsg({type:'notify',title:t('demo_open')+' 👁',body:r.to.n+' · '+r.sub});if(prev!=null&&n>prev&&S.notif)toast(`${esc(r.to.n)} ${t('demo_open')} · ${esc(r.sub)}`,{wine:true,ms:6000});lastOpens[r.id]=n;
       const s=sent.find(x=>x.tid===r.id);if(s)Object.assign(s,{opens:r.opens,clicks:r.clicks,replied:r.replied,wait:r.wait});else sent.unshift(mapTrk(r))}
-    const u=mails.filter(m=>m.folder==='inbox'&&m.unread).length;document.title=(u?`(${u}) `:'')+'Santoro Mail';nativeMsg({type:'badge',n:u});
+    const u=mails.filter(m=>m.folder==='inbox'&&m.unread).length;document.title=(u?`(${u}) `:'')+'Vincentoro Mail';nativeMsg({type:'badge',n:u});
     if(!document.querySelector('#scrim.on'))renderAll();
   }catch(e){}
 }
@@ -179,7 +179,7 @@ function liveError(msg){loadingScreen(false);let el=document.getElementById('liv
   try{
     const me=await A('/me');Object.assign(ME,me);
     prefs=await A('/prefs').catch(()=>({}));
-    if(prefs.templates)templates=prefs.templates;if(prefs.sigs){sigs=prefs.sigs;if(sigs.hanif&&/producci[oó]n y direcci[oó]n creativa/i.test(sigs.hanif.r||''))sigs.hanif.r='Fundador de Santoro';if(sigs.hanif&&/Cantabria/.test(sigs.hanif.c||''))sigs.hanif.c=''}if(prefs.rules)rules=prefs.rules;
+    if(prefs.templates)templates=prefs.templates;if(prefs.sigs){sigs=prefs.sigs;if(sigs.hanif&&/producci[oó]n y direcci[oó]n creativa/i.test(sigs.hanif.r||''))sigs.hanif.r='Fundador de Vincentoro';if(sigs.hanif&&/Cantabria/.test(sigs.hanif.c||''))sigs.hanif.c=''}if(prefs.rules)rules=prefs.rules;
     favs=prefs.favs||[];AVV=prefs.av||{};cbook=prefs.cbook||[];
     if(prefs.theme){S.theme=prefs.theme;applyTheme()}
     // aliases: SOLO los reales = Microsoft (lo que creaste en GoDaddy) + los que reciben correo + los que añadiste tú a mano

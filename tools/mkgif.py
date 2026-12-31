@@ -45,7 +45,7 @@ def frames_santoro(name, role, line):
     big, mid, small = font(500, 46), font(500, 22), font(400, 21)
     # static layers
     t_name = layer_text(lambda d: spaced(d, (250, 34), name, big, INK, 1))
-    t_role = layer_text(lambda d: spaced(d, (252, 104), role.upper() + ' · SANTORO', mid, WINE, 7))
+    t_role = layer_text(lambda d: spaced(d, (252, 104), role.upper() + ' · VINCENTORO', mid, WINE, 7))
     t_line = layer_text(lambda d: d.text((252, 150), line, font=small, fill=GREY))
     n = 30
     out = []
@@ -91,7 +91,7 @@ def frames_hanif(name, role, line):
     nw = width(name.upper(), big, sp)
     t_name = layer_text(lambda d: spaced(d, (60, 30), name.upper(), big, INK, sp))
     t_role = layer_text(lambda d: d.text((62, 122), role, font=mid, fill=GREY))
-    t_tag = layer_text(lambda d: spaced(d, (62, 168), 'FUNDADOR DE SANTORO', small, WINE, 6))
+    t_tag = layer_text(lambda d: spaced(d, (62, 168), 'FUNDADOR DE VINCENTORO', small, WINE, 6))
     n = 30
     out = []
     for i in range(n + 1):

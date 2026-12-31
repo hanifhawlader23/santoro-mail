@@ -54,7 +54,7 @@ def avatar(path, S=240, n=52):
     q = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in frames]
     q[0].save(path, save_all=True, append_images=q[1:], duration=[1400] + [85] * (n - 1), loop=0, optimize=True, disposal=1)
 
-def sig(path, name='Hanif Hawlader', role='Producción y dirección creativa', tag='FUNDADOR DE SANTORO'):
+def sig(path, name='Hanif Hawlader', role='Producción y dirección creativa', tag='FUNDADOR DE VINCENTORO'):
     big, mid, small = font(500, 48), font(400, 23), font(500, 18)
     sp = 11; X = 250
     t_name = Image.new('RGBA', (W, H)); spaced(ImageDraw.Draw(t_name), (X, 34), name.upper(), big, INK, sp)

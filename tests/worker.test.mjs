@@ -20,7 +20,7 @@ test('a configured garment reaches Hanif and the client with its picture, every 
   assert.equal(team.toRecipients[0].emailAddress.address, 'club@hanifhawlader.com'); assert.equal(cust.toRecipients[0].emailAddress.address, 'marta@cdribera.example');
   for (const m of sent) {
     assert.ok(m.body.content.includes('cid:prenda') && m.body.content.includes('cid:lados')); for (const w of ['Sudadera', 'Capucha doble', 'SUD-CAP-RIB-RIB', '24', 'escudo bordado']) assert.ok(m.body.content.includes(w), w);
-    const [a, b, pdf] = m.attachments; assert.equal(a.contentId, 'prenda'); assert.ok(a.isInline && b.isInline); assert.equal(pdf.name, 'Santoro-Solicitud-SC-9K1MTQ.pdf'); assert.ok(Buffer.from(pdf.contentBytes, 'base64').toString('latin1').startsWith('%PDF-1.7'));
+    const [a, b, pdf] = m.attachments; assert.equal(a.contentId, 'prenda'); assert.ok(a.isInline && b.isInline); assert.equal(pdf.name, 'Vincentoro-Solicitud-SC-9K1MTQ.pdf'); assert.ok(Buffer.from(pdf.contentBytes, 'base64').toString('latin1').startsWith('%PDF-1.7'));
   }
   assert.ok(cust.body.content.includes('santoro-erp.pages.dev/?portal'));
 });
@@ -30,14 +30,14 @@ test('a picture that is not a JPEG is left out and the request still arrives', a
 test('what is typed in the form cannot become code in the email', async () => { sent = []; const bad = '<img src=x onerror=1>'; await call(mk(), '/lead', { ...lead, name: bad, company: bad, message: bad, details: { Prenda: bad, 'Código': bad, [bad]: bad } }); for (const m of sent) assert.ok(!m.body.content.includes('<img src=x')); });
 test('an old request without pictures works as before', async () => { sent = []; const { images, ...old } = lead; assert.equal((await call(mk(), '/lead', { ...old, details: { Unidades: '20' }, items: [{ name: 'Polo', qty: 20 }], type: 'club_contact' })).status, 200); assert.equal(sent.length, 2); assert.ok(sent[1].body.content.includes('Polo')); });
 const espera = { type: 'waitlist', email: 'nadia@correo.example', collection: 'Jubba azul noche, manga abierta, altura 1,75 m, talla M', route: '/coleccion/casa-hawlader', consentPrivacy: true, consentMarketing: true, details: { Prenda: 'Jubba azul noche', Manga: 'Abierta', Altura: '1,75 m', Talla: 'M', Botones: 'De nácar, delante y en la manga', 'Nombre bordado': '«Nadia», en el borde de la manga, hilo crema' }, images: { front: jpg } };
-test('the waiting list is of the house: the person gets what they chose, and nothing says Santoro Club', async () => {
+test('the waiting list is of the house: the person gets what they chose, and nothing says Vincentoro Club', async () => {
   sent = []; assert.equal((await call(mk(), '/lead', espera)).status, 200); assert.equal(sent.length, 2); const [team, cust] = sent; dump('lista-aviso', team); dump('lista', cust);
-  assert.equal(team.toRecipients[0].emailAddress.address, 'contacto@hanifhawlader.com'); assert.equal(cust.toRecipients[0].emailAddress.address, espera.email); assert.equal(cust.subject, 'Ya estás en la lista de Santoro');
-  for (const m of sent) { const h = m.subject + m.body.content; assert.ok(!/Santoro Club|SANTORO Club|club@|SC-/.test(h)); assert.ok(h.includes('e-cabecera-casa') && h.includes('cid:prenda')); assert.equal(m.attachments.length, 1); for (const w of ['Jubba azul noche', '1,75 m', 'De nácar', '«Nadia»']) assert.ok(h.includes(w), w); }
+  assert.equal(team.toRecipients[0].emailAddress.address, 'contacto@hanifhawlader.com'); assert.equal(cust.toRecipients[0].emailAddress.address, espera.email); assert.equal(cust.subject, 'Ya estás en la lista de Vincentoro');
+  for (const m of sent) { const h = m.subject + m.body.content; assert.ok(!/Vincentoro Club|VINCENTORO Club|club@|SC-/.test(h)); assert.ok(h.includes('e-cabecera-casa') && h.includes('cid:prenda')); assert.equal(m.attachments.length, 1); for (const w of ['Jubba azul noche', '1,75 m', 'De nácar', '«Nadia»']) assert.ok(h.includes(w), w); }
   assert.ok(cust.body.content.includes('https://santoro-546.pages.dev/#/coleccion/casa-hawlader') && cust.body.content.includes('BAJA'));
 });
 test('the waiting list without anything chosen, and the notice of a garment that comes back', async () => {
-  sent = []; await call(mk(), '/lead', { type: 'waitlist', email: 'a@b.example', collection: 'Santoro Classic' }); assert.equal(sent.length, 2); dump('lista-general', sent[1]); assert.ok(!sent[1].body.content.includes('Lo que has elegido'));
+  sent = []; await call(mk(), '/lead', { type: 'waitlist', email: 'a@b.example', collection: 'Vincentoro Classic' }); assert.equal(sent.length, 2); dump('lista-general', sent[1]); assert.ok(!sent[1].body.content.includes('Lo que has elegido'));
   sent = []; await call(mk(), '/lead', { type: 'waitlist', email: 'a@b.example', collection: 'Polo Somo, Vino, L', route: '/product/polo-somo', details: { aviso: 'vuelve', productId: 'p1', variantId: 'v1', talla: 'L', color: 'Vino' } }); dump('vuelve', sent[1]); const h = sent[1].body.content; assert.ok(h.includes('Polo Somo, Vino, L') && !/productId|p1<|v1</.test(h)); assert.equal(sent[1].subject, 'Te avisamos en cuanto vuelva');
 });
 test('nobody can put a link or an address of their own in the email of the waiting list', async () => {
@@ -47,10 +47,10 @@ test('nobody can put a link or an address of their own in the email of the waiti
 test('nobody can use the form to flood another person', async () => { const env = mk(); sent = []; for (let i = 0; i < 7; i++) await call(env, '/lead', lead, { 'cf-connecting-ip': '9.9.9.' + i }); assert.equal(sent.filter(m => m.toRecipients[0].emailAddress.address === lead.email).length, 4); assert.equal(sent.length, 11); });
 test('other websites are refused', async () => { assert.equal((await call(mk(), '/lead', lead, { origin: 'https://evil.example' })).status, 403); });
 
-const E = { origin: 'https://santoro-erp.pages.dev' }; const mail = { to: 'marta@cdribera.example', name: 'Marta', subject: 'Tu pedido está confirmado', title: 'Tu pedido está confirmado', sub: 'Pedido SC-1', text: 'Hola Marta,\n\nYa está todo listo.', rows: [['Total', '969,81 €']], button: { label: 'Ver mi pedido', url: 'https://santoro-erp.pages.dev/?portal' }, files: [{ name: 'Santoro-Confirmacion.pdf', data: Buffer.from('%PDF-1.7\nprueba').toString('base64') }, { name: 'x.exe', data: 'TVqQAAMA' }], image: jpg, once: 'o1-confirmacion' };
+const E = { origin: 'https://santoro-erp.pages.dev' }; const mail = { to: 'marta@cdribera.example', name: 'Marta', subject: 'Tu pedido está confirmado', title: 'Tu pedido está confirmado', sub: 'Pedido SC-1', text: 'Hola Marta,\n\nYa está todo listo.', rows: [['Total', '969,81 €']], button: { label: 'Ver mi pedido', url: 'https://santoro-erp.pages.dev/?portal' }, files: [{ name: 'Vincentoro-Confirmacion.pdf', data: Buffer.from('%PDF-1.7\nprueba').toString('base64') }, { name: 'x.exe', data: 'TVqQAAMA' }], image: jpg, once: 'o1-confirmacion' };
 test('the ERP sends an email with its PDF only with a real admin pass', async () => {
   const env = mk(); sent = []; const ok = await call(env, '/erp/mail', mail, { ...E, authorization: 'Bearer ' + await token() }); assert.equal(ok.status, 200); assert.equal(sent.length, 1); dump('erp', sent[0]);
-  assert.deepEqual(sent[0].attachments.map(a => a.name), ['prenda.jpg', 'Santoro-Confirmacion.pdf']); assert.equal(sent[0].from.emailAddress.address, 'club@hanifhawlader.com');
+  assert.deepEqual(sent[0].attachments.map(a => a.name), ['prenda.jpg', 'Vincentoro-Confirmacion.pdf']); assert.equal(sent[0].from.emailAddress.address, 'club@hanifhawlader.com');
   assert.ok((await (await call(env, '/erp/mail', mail, { ...E, authorization: 'Bearer ' + await token() })).json()).already); assert.equal(sent.length, 1);
   const bad = [undefined, 'x.y.z', await token({ email: 'otro@x.example' }), await token({ email_verified: false }), await token({ exp: 1 }), await token({ aud: 'otro' }), await token({ iss: 'https://securetoken.google.com/otro' }), await token({}, { alg: 'none' }), await token({}, { kid: 'k2' }), await token({}, {}, other.privateKey)];
   for (const b of bad) assert.equal((await call(mk(), '/erp/mail', mail, { ...E, ...(b ? { authorization: 'Bearer ' + b } : {}) })).status, 401); assert.equal(sent.length, 1);
@@ -76,7 +76,7 @@ test('the pictures inside an email are visible in his own mail app', async () =>
   finally { globalThis.fetch = old; }
 });
 test('no email depends on spaces of the code: Outlook rewrites them', async () => { sent = []; await call(mk(), '/lead', { ...lead, message: 'uno\ndos' }); for (const m of sent) { assert.ok(!m.body.content.includes('pre-wrap')); assert.ok(m.body.content.includes('uno<br>dos')); assert.ok(!/604 ?376/.test(m.body.content)); } });
-test("during the move the pass of Santoro's own project works too, but never a mix of the two", async () => {
+test("during the move the pass of Vincentoro's own project works too, but never a mix of the two", async () => {
   const iss = p => 'https://securetoken.google.com/' + p, own = 'santoro-maison', go = async t => (await call(mk(), '/erp/mail', mail, { ...E, authorization: 'Bearer ' + t })).status;
   assert.equal(await go(await token({ aud: own, iss: iss(own) })), 200);
   assert.equal(await go(await token({ aud: own })), 401); assert.equal(await go(await token({ iss: iss(own) })), 401);
@@ -90,7 +90,7 @@ const ask = { id: 'pi_abc123456', secret: 'pi_abc123456_secret_x', host: 'santor
 test('a paid order sends one framed email to the buyer and one notice to the house, and never repeats them', async () => {
   const env = mk(); sent = []; const r = await shopCall(env, ask); assert.equal(r.ok, true); assert.deepEqual(r.asked, ['https://santoro-546.pages.dev/api/tienda/pedido']); assert.equal(sent.length, 2); const [c, t] = sent; dump('pedido', c); dump('pedido-casa', t);
   assert.equal(c.toRecipients[0].emailAddress.address, 'ana@correo.example'); assert.equal(t.toRecipients[0].emailAddress.address, 'contacto@hanifhawlader.com');
-  const h = c.body.content; for (const w of ['SNT-Q7K2MXA', '1.202,50', 'Desistir del contrato aquí', 'desistir?pedido=SNT-Q7K2MXA', 'Calle Alta, 1', 'IVA incluido']) assert.ok(h.includes(w), w); assert.ok(!h.includes('<b>,') && !h.includes('Camisa <b>') && !h.includes('javascript:') && !h.includes('Santoro Club'));
+  const h = c.body.content; for (const w of ['SNT-Q7K2MXA', '1.202,50', 'Desistir del contrato aquí', 'desistir?pedido=SNT-Q7K2MXA', 'Calle Alta, 1', 'IVA incluido']) assert.ok(h.includes(w), w); assert.ok(!h.includes('<b>,') && !h.includes('Camisa <b>') && !h.includes('javascript:') && !h.includes('Vincentoro Club'));
   assert.ok((await shopCall(env, ask)).already); assert.equal(sent.length, 2);
 });
 test('a garment cut for one person arrives with all its measures and its name', async () => {
@@ -103,14 +103,14 @@ test('nobody can use the shop email with an invented order or another till', asy
 });
 test('a withdrawal always gives a receipt with what was said, the day and the time', async () => {
   sent = []; await call(mk(), '/lead', { type: 'desistimiento', name: 'Ana Gil', email: 'ana@correo.example', reference: 'SNT-Q7K2MXA', message: 'Desisto del contrato', consentPrivacy: true }); assert.equal(sent.length, 2); const c = sent.find(m => m.toRecipients[0].emailAddress.address === 'ana@correo.example'); dump('desistir', c);
-  for (const w of ['SNT-Q7K2MXA', 'Desisto del contrato', 'justificante', String(new Date().getFullYear())]) assert.ok(c.body.content.includes(w), w); for (const m of sent) assert.ok(!(m.subject + m.body.content).includes('Santoro Club'));
+  for (const w of ['SNT-Q7K2MXA', 'Desisto del contrato', 'justificante', String(new Date().getFullYear())]) assert.ok(c.body.content.includes(w), w); for (const m of sent) assert.ok(!(m.subject + m.body.content).includes('Vincentoro Club'));
 });
 
 const giftCall = async (env, body, card) => { const old = globalThis.fetch; globalThis.fetch = async (url, q) => String(url).includes('/api/tienda/') ? (assert.ok(String(url).endsWith('/tarjeta-ver')), Response.json(card ? { paid: true, state: 'ok', card } : { paid: false, state: 'processing' })) : old(url, q); try { const r = await call(env, '/tienda/tarjeta', body); return { status: r.status, ...(await r.json()) }; } finally { globalThis.fetch = old; } };
 const gift = { code: 'TR-ABCD-EFGH-JKLM-NPQR', amount: 150, from: 'Ana', to: 'Leo', toEmail: 'leo@correo.es', email: 'ana@correo.es', message: 'Feliz <b>día</b>\nun abrazo', number: 'TRG-7K2M9QX' }, giftAsk = { id: 'pi_tarjeta123', secret: 'pi_tarjeta123_secret_x', host: 'santoro-546.pages.dev' };
 test('a gift card goes to who receives it, the receipt to who bought it, once each', async () => {
   const env = mk(); sent = []; const r = await giftCall(env, giftAsk, gift); assert.equal(r.ok, true); assert.equal(sent.length, 2); const [a, b] = sent; dump('tarjeta', a); dump('tarjeta-recibo', b);
-  assert.equal(a.toRecipients[0].emailAddress.address, 'leo@correo.es'); assert.equal(a.subject, 'Ana te regala Santoro'); assert.ok(a.body.content.includes(gift.code)); assert.ok(a.body.content.includes('Feliz &lt;b&gt;día&lt;/b&gt;<br>un abrazo')); assert.equal(b.toRecipients[0].emailAddress.address, 'ana@correo.es'); assert.ok(b.body.content.includes('TRG-7K2M9QX')); for (const m of [a, b]) { assert.equal(m.attachments.length, 1); assert.equal(m.attachments[0].name, 'Tarjeta-regalo-Santoro.pdf'); assert.ok(Buffer.from(m.attachments[0].contentBytes, 'base64').toString('latin1').startsWith('%PDF-1.7')); }
+  assert.equal(a.toRecipients[0].emailAddress.address, 'leo@correo.es'); assert.equal(a.subject, 'Ana te regala Vincentoro'); assert.ok(a.body.content.includes(gift.code)); assert.ok(a.body.content.includes('Feliz &lt;b&gt;día&lt;/b&gt;<br>un abrazo')); assert.equal(b.toRecipients[0].emailAddress.address, 'ana@correo.es'); assert.ok(b.body.content.includes('TRG-7K2M9QX')); for (const m of [a, b]) { assert.equal(m.attachments.length, 1); assert.equal(m.attachments[0].name, 'Tarjeta-regalo-Vincentoro.pdf'); assert.ok(Buffer.from(m.attachments[0].contentBytes, 'base64').toString('latin1').startsWith('%PDF-1.7')); }
   assert.equal((await giftCall(env, giftAsk, gift)).already, true); assert.equal(sent.length, 2);
 });
 test('a gift card given by hand is one email; unpaid or invented ones send nothing', async () => {
@@ -215,7 +215,7 @@ test('a forgotten bag gets two reminders at most, never at night, and none after
   const id = [...m.keys()].find(k => k.startsWith('bolsa:')).slice(6); sent = []; const bags = () => sent.filter(x => x.toRecipients[0].emailAddress.address === 'nadia@correo.example');
   await tickAt(env, noon + 36e5); assert.equal(bags().length, 0); await tickAt(env, noon + 3 * 36e5); assert.equal(bags().length, 1); await tickAt(env, noon + 4 * 36e5); assert.equal(bags().length, 1);
   await tickAt(env, noon + 13 * 36e5); assert.equal(bags().length, 1); await tickAt(env, noon + 26 * 36e5); assert.equal(bags().length, 2); await tickAt(env, noon + 60 * 36e5); assert.equal(bags().length, 2);
-  dump('bolsa', bags()[0]); dump('bolsa-2', bags()[1]); const h = bags()[0].body.content; assert.ok(h.includes('Pañuelo El jinete') && h.includes('/#/bolsa?b=' + id) && h.includes('No quiero más avisos') && !h.includes('gana dinero') && !h.includes('Santoro Club'));
+  dump('bolsa', bags()[0]); dump('bolsa-2', bags()[1]); const h = bags()[0].body.content; assert.ok(h.includes('Pañuelo El jinete') && h.includes('/#/bolsa?b=' + id) && h.includes('No quiero más avisos') && !h.includes('gana dinero') && !h.includes('Vincentoro Club'));
   const back = await (await call(env, '/tienda/bolsa-ver', { id })).json(); assert.equal(back.items[0].id, 'v1'); assert.equal(back.items[0].price, 11.9); assert.equal(JSON.stringify(back).includes('nadia'), false);
   assert.equal((await call(env, '/tienda/bolsa-fin', { id })).status, 200); assert.equal((await call(env, '/tienda/bolsa-ver', { id })).status, 404); await withTill(() => call(env, '/tienda/bolsa', bagAsk)); assert.ok(![...m.keys()].some(k => k.startsWith('bolsa:')));
 });
@@ -249,4 +249,18 @@ test('Instagram: only the ERP, only pictures, a refusal can be tried again and a
     const jobs = []; await worker.scheduled({}, env, { waitUntil: j => jobs.push(j) }); await Promise.all(jobs); assert.notEqual(JSON.parse(await env.DB.get('redes:instagram')).token, 't'); // it renews itself
     seen.bad = 190; assert.equal((await (await call(env, '/redes/publicar', { ...p, once: 'eeeeeeeeeeee' }, h)).json()).error, 'cuenta'); assert.equal((await (await call(env, '/redes/estado', {}, h)).json()).on, false);
   } finally { stop(); }
+});
+
+test('from the house domain an email leaves by Resend, and Microsoft sends it when Resend is not there or says no', async () => {
+  const before = globalThis.fetch; let out = [], ok = true;
+  globalThis.fetch = async (url, o = {}) => { if (String(url).includes('api.resend.com')) { out.push({ h: o.headers, b: JSON.parse(o.body) }); return ok ? Response.json({ id: '1' }) : new Response('no', { status: 422 }); } return before(url, o); };
+  const env = { LEAD_FROM: 'club@vincentoro.com', LEAD_TO: 'club@vincentoro.com', RESEND_KEY: 'llave-de-prueba' };
+  try {
+    sent = []; assert.equal((await call(mk(env), '/lead', lead)).status, 200); assert.equal(sent.length, 0); assert.equal(out.length, 2);
+    const cust = out[1].b; assert.equal(cust.from, 'Vincentoro Club <club@vincentoro.com>'); assert.deepEqual(cust.to, ['marta@cdribera.example']); assert.deepEqual(cust.reply_to, ['club@vincentoro.com']); assert.deepEqual(out[0].b.reply_to, ['marta@cdribera.example']);
+    assert.ok(cust.html.includes('club@vincentoro.com')); assert.ok(!cust.html.includes('club@hanifhawlader.com')); assert.equal(cust.attachments[0].content_id, 'prenda'); assert.equal(out[1].h.authorization, 'Bearer llave-de-prueba');
+    ok = false; out = []; sent = []; assert.equal((await call(mk(env), '/lead', lead)).status, 200); assert.equal(out.length, 2); assert.equal(sent.length, 2); assert.equal(sent[1].from, undefined); assert.equal(sent[1].replyTo[0].emailAddress.address, 'club@vincentoro.com');
+    out = []; sent = []; const { RESEND_KEY, ...bare } = env; await call(mk(bare), '/lead', lead); assert.equal(out.length, 0); assert.equal(sent.length, 2);
+    out = []; sent = []; await call(mk({ RESEND_KEY: 'x' }), '/lead', lead); assert.equal(out.length, 0); assert.equal(sent[1].from.emailAddress.address, 'club@hanifhawlader.com');
+  } finally { globalThis.fetch = before; }
 });

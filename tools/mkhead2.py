@@ -42,5 +42,5 @@ def build(kind, name, sub, n=40):
     frames[0].save(f'head-{kind}.png')
 
 if __name__ == '__main__':
-    build('hanif', 'HANIF HAWLADER', 'FUNDADOR DE SANTORO')
-    build('santoro', 'SANTORO', 'HANIF HAWLADER · FUNDADOR')
+    build('hanif', 'HANIF HAWLADER', 'FUNDADOR DE VINCENTORO')
+    build('santoro', 'VINCENTORO', 'HANIF HAWLADER · FUNDADOR')

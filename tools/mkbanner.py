@@ -18,9 +18,9 @@ def letters(d, xy, txt, f, fill, sp, prog, bg=CREAM):
 def build(kind):
     if kind == 'hanif':
         name, nf, nsp, ny = 'HANIF HAWLADER', font(400, 42), 13, 50
-        sub, sf, ssp, sy = 'FUNDADOR DE SANTORO', font(500, 14), 7, 126
+        sub, sf, ssp, sy = 'FUNDADOR DE VINCENTORO', font(500, 14), 7, 126
     else:
-        name, nf, nsp, ny = 'SANTORO', font(500, 50), 22, 42
+        name, nf, nsp, ny = 'VINCENTORO', font(500, 50), 22, 42
         sub, sf, ssp, sy = 'ELEGANCIA, HECHA A MANO', font(500, 14), 7, 126
     X = 214
     def frame(p, glint=None):

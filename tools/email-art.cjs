@@ -1,4 +1,4 @@
-// Draws the pictures of the emails (frame with Santoro's corners, divider, small signs) with the same strokes as the PDFs.
+// Draws the pictures of the emails (frame with Vincentoro's corners, divider, small signs) with the same strokes as the PDFs.
 // node tools/email-art.cjs   →  src/brand/e-*.png   (needs playwright and python3 with Pillow)
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process'), { chromium } = require('playwright');
 const root = path.join(__dirname, '..'), W = '#5B1A2C', C = '#F7F5E9', VEIL = '#EDE9DB';
@@ -29,7 +29,7 @@ const svg = (w, h, inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w
 const TOP = 206, BOT = 104;
 const head = club => svg(X, TOP, veil(TOP, 1, 0) + corner(M, M, 1, 1, K, 118, 118) + corner(X - M, M, -1, 1, K, 118, 118) + mid(M)
   + [M, X - M].map(x => line(x, M + 137 * K, x, TOP, .8) + dia(x, M + 137 * K, 1.7)).join('')
-  + `<image href="${RIDER}" x="251" y="42" width="98" height="91.9"/><text x="305.5" y="169" text-anchor="middle" font-family="EM" font-weight="600" font-size="31" letter-spacing="11" fill="${W}">SANTORO</text>`
+  + `<image href="${RIDER}" x="251" y="42" width="98" height="91.9"/><text x="304.5" y="169" text-anchor="middle" font-family="EM" font-weight="600" font-size="29" letter-spacing="9" fill="${W}">VINCENTORO</text>`
   + (club ? `<text x="301.5" y="192" text-anchor="middle" font-family="EM" font-weight="500" font-size="16" letter-spacing="3" fill="${W}">Club</text>` : ''));
 const foot = svg(X, BOT, corner(M, BOT - M, 1, -1, K, 118, 64) + corner(X - M, BOT - M, -1, -1, K, 118, 64) + mid(BOT - M) + [M, X - M].map(x => line(x, 0, x, BOT - M - 72 * K, .8) + dia(x, BOT - M - 73 * K, 1.7)).join(''));
 const ART = {

@@ -1,5 +1,5 @@
 {
-  // Santoro Mail · Cloudflare Worker «hanif»
+  // Vincentoro Mail · Cloudflare Worker «hanif»
   "name": "hanif",
   "main": "worker.js",
   "compatibility_date": "2025-11-01",
