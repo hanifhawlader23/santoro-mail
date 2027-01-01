@@ -265,11 +265,11 @@ test('from the house domain an email leaves by Resend, and Microsoft sends it wh
   } finally { globalThis.fetch = before; }
 });
 
-const buffer = (env, seen, o = {}) => { const real = globalThis.fetch, CH = [['c_insta01', 'instagram', 'vincentoro'], ['c_tik0001', 'tiktok', 'casavincentoro'], ['c_tube001', 'youtube', 'Expediente'], ['c_link001', 'linkedin', 'Hanif Hawlader']];
+const buffer = (env, seen, o = {}) => { const real = globalThis.fetch, CH = [['c_insta01', 'instagram', 'vincentoro'], ['c_tik0001', 'tiktok', 'casavincentoro'], ['c_tube001', 'youtube', 'Expediente'], ['c_link001', 'linkedin', 'Hanif Hawlader'], ...(o.pin ? [['c_pint001', 'pinterest', 'casavincentoro']] : [])];
   globalThis.fetch = async (url, q = {}) => { url = String(url); if (!url.includes('buffer.com')) return real(url, q); assert.equal(q.headers.authorization, 'Bearer clave-de-prueba');
     if (url.includes('uploads.')) { seen.push(['sube', q.method, q.headers]); return q.method === 'POST' && !q.headers['content-type'] ? new Response(null, { status: 201, headers: { location: 'https://uploads.buffer.com/uploads/abc' } }) : q.method === 'PATCH' && q.headers['upload-offset'] === '0' ? new Response(null, { status: 204 }) : Response.json({ id: 'asset00001' }, { status: 201 }); }
     const { query, variables } = JSON.parse(q.body); if (o.key) return Response.json({}, { status: 401 }); if (query.includes('account')) return Response.json({ data: { account: { organizations: [{ id: 'org000001' }] } } });
-    if (query.includes('channels(')) return Response.json({ data: { channels: CH.map(([id, service, name]) => ({ id, service, name, avatar: '' })) } }); if (query.includes('deletePost')) return Response.json({ data: { deletePost: { id: variables.i.id } } });
+    if (query.includes('boards')) return Response.json({ data: { channels: [{ id: 'c_pint001', metadata: { boards: [{ serviceId: '77', name: 'Classic' }] } }] } }); if (query.includes('channels(')) return Response.json({ data: { channels: CH.map(([id, service, name]) => ({ id, service, name, avatar: '' })) } }); if (query.includes('deletePost')) return Response.json({ data: { deletePost: { id: variables.i.id } } });
     if (query.includes('posts(')) return Response.json({ data: { posts: { edges: [{ node: { id: 'p1', text: 'hola', status: query.includes('[sent]') ? 'sent' : 'scheduled', channelId: 'c_insta01', channelService: 'instagram' } }] } } });
     seen.push(['post', variables.i]); return Response.json({ data: { createPost: o.no === variables.i.channelId ? { message: 'no vale' } : { post: { id: 'p_' + variables.i.channelId } } } }); }; return () => { globalThis.fetch = real; }; };
 test('one text goes to every network, each with what it asks for, and nothing goes out twice', async () => {
@@ -283,6 +283,13 @@ test('one text goes to every network, each with what it asks for, and nothing go
     o.no = ''; const [, again] = await go('enviar', ask); assert.equal(posts().length, 5); assert.ok(again.results.c_link001.ok); // solo repite la que falló
     const [, p] = await go('enviar', { once: 'dddddddd-eeee-ffff', items, asset: { id: 'asset00001', kind: 'image' } }); assert.equal(p.results.c_tube001.error, 'video'); assert.equal(posts().at(-1).mode, 'shareNow'); const [, n] = await go('enviar', { once: 'gggggggg-hhhh-iiii', items }); assert.equal(n.results.c_insta01.error, 'imagen'); assert.ok(n.results.c_link001.ok);
     assert.equal((await go('enviar', { ...ask, once: 'jjjjjjjj-kkkk-llll', at: '2020-01-01T00:00:00Z' }))[0], 400); assert.deepEqual((await go('lista', {}))[1].posts.map(x => x.status), ['scheduled', 'sent']); assert.equal((await go('anular', { id: 'p_c_insta01' }))[1].ok, true); o.key = 1; assert.equal((await go('cuentas', {}))[1].error, 'clave');
+  } finally { stop(); }
+});
+test('a pin goes to the board that was chosen, with its link, and never without a board', async () => {
+  const seen = [], env = mk({ BUFFER_KEY: 'clave-de-prueba' }), stop = buffer(env, seen, { pin: 1 }), h = { ...erp, authorization: 'Bearer ' + await token() }, go = async (p, b) => (await call(env, '/redes/' + p, b, h)).json(); try {
+    assert.deepEqual((await go('cuentas', {})).channels.at(-1).boards, [{ id: '77', name: 'Classic' }]); const it = { channel: 'c_pint001', text: 'Polo', title: 'Polo Somo', board: '77', link: 'https://vincentoro.com/p/polo' }, asset = { id: 'asset00001', kind: 'image' };
+    assert.ok((await go('enviar', { once: 'pppppppp-aaaa-bbbb', items: [it], asset })).results.c_pint001.ok); assert.deepEqual(seen.at(-1)[1].metadata, { pinterest: { boardServiceId: '77', title: 'Polo Somo', url: 'https://vincentoro.com/p/polo' } });
+    assert.equal((await go('enviar', { once: 'pppppppp-cccc-dddd', items: [{ ...it, board: '99' }], asset })).results.c_pint001.error, 'tablero');
   } finally { stop(); }
 });
 test('the AI writes title, text and hashtags, and only from what it was told', async () => {

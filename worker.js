@@ -972,7 +972,7 @@ const igForm = o => ({ method: 'POST', body: new URLSearchParams(o) });
  * dejan publicar en abierto a una app propia, así que pasa por Buffer, que ya tiene su permiso. La clave la pone Hanif en
  * Cloudflare (BUFFER_KEY); nunca sale de aquí. Gratis con 3 cuentas; las demás se pagan en Buffer. */
 const BUF = 'https://api.buffer.com', BUF_UP = 'https://uploads.buffer.com/uploads', BRANDS = ['vincentoro', 'hanif', 'expediente'], BRAND_KEY = 'redes:marcas', BUF_ID = /^[\w-]{6,60}$/;
-const NET = { instagram: { max: 2200, tags: 5, media: 1 }, tiktok: { max: 2200, tags: 5, media: 1 }, youtube: { max: 4900, tags: 3, media: 1, video: 1 }, linkedin: { max: 3000, tags: 3 }, facebook: { max: 5000, tags: 3 }, threads: { max: 500, tags: 1 }, twitter: { max: 280, tags: 2 } };
+const NET = { instagram: { max: 2200, tags: 5, media: 1 }, tiktok: { max: 2200, tags: 5, media: 1 }, youtube: { max: 4900, tags: 3, media: 1, video: 1 }, linkedin: { max: 3000, tags: 3 }, facebook: { max: 5000, tags: 3 }, pinterest: { max: 500, tags: 3, media: 1 }, threads: { max: 500, tags: 1 }, twitter: { max: 280, tags: 2 } };
 const ABOUT = { vincentoro: 'Vincentoro, marca española de ropa de Cantabria desde 2027 (Vincentoro Classic: ropa de vestir cosida al pedirla; Vincentoro Club: equipaciones para clubes y empresas). Lema: Vence con elegancia. Tono: lujo discreto, breve, cálido, sin emojis ni exageraciones.', hanif: 'Hanif Hawlader, creador y diseñador que vive en Santander. Habla en primera persona, cercano y sencillo, sin emojis o con uno como mucho.', expediente: 'Expediente, canal de YouTube que empieza en 2027. Tono: intriga, claro y directo, sin prometer nada que el vídeo no dé.' };
 async function buf(env, query, variables) {
   const r = await fetch(BUF, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.BUFFER_KEY }, body: JSON.stringify({ query, variables }) }), d = await r.json().catch(() => ({}));
@@ -986,6 +986,8 @@ async function cuentas(env) {
     const n = `${c.name || ''} ${c.displayName || ''}`.toLowerCase(), brand = marks[c.id] || (/vincentoro/.test(n) ? 'vincentoro' : /expediente/.test(n) ? 'expediente' : /hanif|hawlader/.test(n) ? 'hanif' : 'vincentoro');
     if (NET[c.service]) out.push({ id: c.id, org: o.id, service: c.service, name: c.name || c.displayName || '', avatar: /^https:\/\//.test(c.avatar || '') ? c.avatar : '', brand, off: !!(c.isDisconnected || c.isLocked) });
   }
+  // un pin va siempre a un tablero
+  for (const org of [...new Set(out.filter(c => c.service === 'pinterest').map(c => c.org))]) for (const c of (await buf(env, `{ channels(input: { organizationId: ${JSON.stringify(org)} }) { id metadata { ... on PinterestMetadata { boards { serviceId name } } } } }`).catch(() => ({}))).channels || []) { const t = out.find(x => x.id === c.id); if (t && t.service === 'pinterest') t.boards = ((c.metadata && c.metadata.boards) || []).map(b => ({ id: String(b.serviceId), name: String(b.name) })); }
   return out;
 }
 /** lo que cada red pide además del texto */
@@ -993,6 +995,7 @@ function netMeta(c, it, asset, story) {
   const video = asset && asset.kind === 'video';
   if (c.service === 'instagram') return { instagram: { type: story ? 'story' : video ? 'reel' : 'post', shouldShareToFeed: !story } };
   if (c.service === 'facebook') return { facebook: { type: story ? 'story' : video && asset.tall ? 'reel' : 'post' } };
+  if (c.service === 'pinterest') return { pinterest: { boardServiceId: it.board, ...(it.title ? { title: it.title } : {}), ...(it.link ? { url: it.link } : {}) } };
   if (c.service === 'youtube') return { youtube: { title: it.title, categoryId: c.brand === 'vincentoro' ? '26' : c.brand === 'expediente' ? '24' : '22', privacy: 'public', madeForKids: false, type: asset.tall && asset.seconds <= 180 ? 'short' : 'regularVideo' } };
   if (c.service === 'tiktok') return { tiktok: { ...(video ? {} : { title: it.title.slice(0, 90) }), ...(c.brand === 'vincentoro' ? { isBrandOrganic: true } : {}) } };
 }
@@ -1037,8 +1040,8 @@ async function redesTodas(req, env, path, say, url) {
       if (!await under(env, 'rl:redes:todas:' + day, 60, 172800)) return say({ error: 'rate' }, 429); const all = await cuentas(env), done = await kget(env, once, {}), keep = () => kput(env, once, done, { expirationTtl: 172800 });
       for (const it of items) {
         const c = all.find(x => x.id === it.channel), prev = done[it.channel]; if (!c || (prev && (prev.ok || prev.doubt))) continue; // lo que ya salió no sale dos veces
-        const net = NET[c.service], clean = { text: String(it.text || '').trim().slice(0, net.max), title: String(it.title || '').trim().slice(0, 100) };
-        if ((net.media && !a) || (net.video && a.kind !== 'video')) { done[c.id] = { error: net.video ? 'video' : 'imagen' }; continue; } if (c.service === 'youtube' && !clean.title) { done[c.id] = { error: 'titulo' }; continue; }
+        const net = NET[c.service], clean = { text: String(it.text || '').trim().slice(0, net.max), title: String(it.title || '').trim().slice(0, 100), link: /^https:\/\/[^\s]{4,500}$/.test(it.link || '') ? it.link : '', board: String(it.board || '') };
+        if ((net.media && !a) || (net.video && a.kind !== 'video')) { done[c.id] = { error: net.video ? 'video' : 'imagen' }; continue; } if (c.service === 'pinterest' && !(c.boards || []).some(b => b.id === clean.board)) { done[c.id] = { error: 'tablero' }; continue; } if (c.service === 'youtube' && !clean.title) { done[c.id] = { error: 'titulo' }; continue; }
         done[c.id] = { doubt: true }; await keep(); // si la respuesta se pierde, no se repite a ciegas
         try {
           const meta = netMeta(c, clean, a, d.story === true && a), r = (await buf(env, 'mutation($i: CreatePostInput!) { createPost(input: $i) { ... on PostActionSuccess { post { id } } ... on MutationError { message } } }', { i: { text: clean.text, channelId: c.id, schedulingType: 'automatic', mode: at ? 'customScheduled' : 'shareNow', ...(at ? { dueAt: at.toISOString() } : {}), assets: a ? [{ [a.kind]: { id: a.id } }] : [], ...(meta ? { metadata: meta } : {}) } })).createPost;
