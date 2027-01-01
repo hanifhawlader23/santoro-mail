@@ -12,12 +12,12 @@
  *   WEBHOOK_KEY      (secreto, opcional) clave que usará la web para avisar de pedidos
  *   ANTHROPIC_API_KEY (secreto, opcional) para respuestas con Claude
  *   AI_MODEL         (opcional) por defecto claude-haiku-5-5
- *   LEAD_TO / LEAD_FROM (opcional) destino y remitente de los avisos del formulario web, por defecto club@hanifhawlader.com
- *   SHOP_TO / SHOP_FROM (opcional) lo mismo para la tienda y la lista de espera, por defecto contacto@hanifhawlader.com
+ *   LEAD_TO / LEAD_FROM (opcional) destino y remitente de los avisos del formulario web, por defecto club@vincentoro.com
+ *   SHOP_TO / SHOP_FROM (opcional) lo mismo para la tienda y la lista de espera, por defecto contacto@vincentoro.com
  *   RESEND_KEY       (secreto, opcional) clave de Resend con permiso solo para enviar. Lo que sale de una dirección de vincentoro.com va por ahí
  *   BUFFER_KEY       (secreto, opcional) clave de Buffer para publicar en todas las redes desde el ERP
  *   PORTAL_URL       (opcional) dirección del portal del cliente. Si está puesta, los emails llevan el botón «Ver mi prenda»
- *   ORDER_FROM       (opcional) remitente de los emails de marca, por defecto pedidos@hanifhawlader.com
+ *   ORDER_FROM       (opcional) remitente de los emails de un pedido, por defecto pedidos@vincentoro.com
  * Enlace KV (Bindings): nombre DB
  * Cron (Triggers): 0,10,20,30,40,50 * * * *  (cada 10 minutos)
  */
@@ -69,7 +69,7 @@ async function g(env, path, opt = {}) {
 /* ---------------- the door the emails leave by ---------------- */
 // An email that leaves from the house domain (env.HOUSE_DOMAIN, vincentoro.com) goes through Resend when its key is there.
 // Without the key, or if Resend refuses it, Microsoft 365 sends it from the mailbox, so no email is ever lost.
-const mailDomain = env => lc(env.HOUSE_DOMAIN || 'vincentoro.com'), fromHouse = (env, a) => lc(a).endsWith('@' + mailDomain(env));
+const mailDomain = env => lc(env.HOUSE_DOMAIN || 'vincentoro.com'), box = (env, name) => name + '@' + mailDomain(env), fromHouse = (env, a) => lc(a).endsWith('@' + mailDomain(env));
 async function byResend(env, msg) {
   const f = msg.from.emailAddress, all = l => (l || []).map(x => x.emailAddress.address), club = /^club@/i.test(f.address);
   const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_KEY, 'content-type': 'application/json', 'user-agent': 'vincentoro-mail/1.0', 'idempotency-key': rid(24) },
@@ -79,8 +79,6 @@ async function byResend(env, msg) {
 }
 async function sendOut(env, msg, saveToSentItems) {
   const house = msg.from && fromHouse(env, msg.from.emailAddress.address);
-  // the addresses printed in the letter are the ones it comes from
-  if (house) msg = { ...msg, body: { ...msg.body, content: msg.body.content.replace(/\b(club|contacto)@hanifhawlader\.com/g, '$1@' + mailDomain(env)) } };
   if (house && env.RESEND_KEY) try { return await byResend(env, msg); } catch (e) { console.log('resend', e.message); }
   if (house) { const { from, ...rest } = msg; msg = { ...rest, replyTo: msg.replyTo && msg.replyTo.length ? msg.replyTo : [from] }; } // Microsoft can't sign for that domain
   return g(env, '/me/sendMail', { method: 'POST', body: JSON.stringify({ message: msg, saveToSentItems }) });
@@ -162,7 +160,7 @@ async function sendTracked(env, origin, m) {
 /* ---------------- branded emails ---------------- */
 function brandEmail(origin, k, d = {}, sig = '') {
   // the same paper as the rest: leadShell draws the frame, the corners and the foot
-  const name = esc(d.name || ''), p = t => `<p style="margin:0 0 14px">${t}</p>`, btn = (l, u) => `<div style="padding-top:22px">${leadBtn(l, u || 'https://santoro-546.pages.dev')}</div>`;
+  const name = esc(d.name || ''), p = t => `<p style="margin:0 0 14px">${t}</p>`, btn = (l, u) => `<div style="padding-top:22px">${leadBtn(l, u || 'https://vincentoro.com')}</div>`;
   const items = [...(d.items || []).map(i => [i.name, i.price || '']), ...(d.total ? [['Total', d.total]] : [])];
   let title = '', body = '';
   if (k === 'order') { title = `Gracias, ${name}`; body = p('Tu pedido está confirmado. Cada prenda Vincentoro se revisa a mano antes de salir del taller.') + (items.length ? leadRows(items) : '') + btn('Ver mi pedido', d.url); }
@@ -385,7 +383,7 @@ async function webhook(req, env, origin) {
   const prefs = await kget(env, 'prefs', {}); const trig = { order: 'order', ship: 'ship', club: 'signup' }[type];
   const rule = (prefs.rules || []).find(r => r.on && r.w === trig && r.d === 'brand');
   if (!rule) return json({ ok: true, skipped: 'rule off' });
-  const from = env.ORDER_FROM || 'pedidos@hanifhawlader.com';
+  const from = env.ORDER_FROM || box(env, 'pedidos');
   const html = brandEmail(origin, rule.dv || type, d, sigServer(origin, prefs, 'santoro'));
   if (rule.mode === 'send') await sendTracked(env, origin, { from, to: d.email, name: d.name, subject: BRAND_SUBJ[rule.dv || type](d), html, track: { open: true, click: true } });
   else await g(env, '/me/messages', { method: 'POST', body: JSON.stringify({ subject: BRAND_SUBJ[rule.dv || type](d), body: { contentType: 'HTML', content: html }, toRecipients: rcpt(d.email), from: { emailAddress: { address: from } } }) });
@@ -394,14 +392,15 @@ async function webhook(req, env, origin) {
 }
 
 /* ---------------- web forms ----------------
- * Vincentoro Club (club@): the configurator and the contact forms. Vincentoro, the house (contacto@): the waiting list and the
+ * Vincentoro Club (club@): the configurator and the contact forms. Vincentoro, the house (contacto@): the waiting list, and ayuda@: the
  * withdrawal from a purchase. The two never share a name, a signature nor an address. */
-const SITE = env => env.SHOP_URL || 'https://santoro-546.pages.dev';
+/* las direcciones de la casa: la web, el portal del cliente y el ERP */
+const SITE = env => env.SHOP_URL || 'https://vincentoro.com', PORTAL = env => env.PORTAL_URL || 'https://portal.vincentoro.com/?portal', ERP_HOME = 'https://erp.vincentoro.com';
 /* one short answer of a form that may be shown to whoever owns the address: no links, no addresses */
 const plainBit = (v, n = 90) => { const t = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n); return /:\/\/|www\.|@|[a-z0-9]\.[a-z]{2,}/i.test(t) ? '' : t; };
 /* the page where the person left the email, only if it is ours; without what may come after */
 const ownPage = (v, env) => { const m = String(v || '').match(/^#?(\/[a-z0-9/_-]{0,80})$/i); return SITE(env) + '/#' + (m ? m[1] : '/'); };
-const LEAD_ORIGINS = [/^https:\/\/([a-z0-9-]+\.)?santoro(-546)?\.pages\.dev$/, /^https:\/\/santoro-la-maison(-[a-z0-9-]+)?\.vercel\.app$/, /^https:\/\/(www\.)?hanifhawlader\.com$/, /^http:\/\/localhost(:\d+)?$/];
+const LEAD_ORIGINS = [/^https:\/\/(www\.)?vincentoro\.com$/, /^https:\/\/([a-z0-9-]+\.)?santoro(-546)?\.pages\.dev$/, /^https:\/\/santoro-la-maison(-[a-z0-9-]+)?\.vercel\.app$/, /^https:\/\/(www\.)?hanifhawlader\.com$/, /^http:\/\/localhost(:\d+)?$/];
 function leadCors(req) {
   const o = req.headers.get('origin') || '';
   if (!LEAD_ORIGINS.some(r => r.test(o))) return null;
@@ -442,9 +441,9 @@ const leadHead = t => `<table role="presentation" width="100%" cellpadding="0" c
 const leadText = t => t.split(/\n{2,}/).map(p => `<p style="margin:0 0 14px">${nl(p)}</p>`).join('');
 const leadPic = (cid, alt) => `<img src="cid:${cid}" width="506" alt="${esc(alt)}" style="${ART_IMG};background:#ECE8D8;margin:0 0 10px">`;
 /* firma de los emails de Vincentoro Club: el sello en movimiento y los datos del club, siempre los mismos */
-const clubSig = origin => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="font-family:${PAPER.F};font-size:15px;line-height:1.6;color:${PAPER.INK}">Un saludo,<div style="padding:12px 0 10px"><img src="${origin}/brand/head-santoro.gif?v=${BRANDV['head-santoro.gif'] || ''}" width="300" height="120" alt="Hanif Hawlader, fundador de Vincentoro" style="display:block;width:300px;max-width:100%;height:auto;border:0;border-radius:12px"></div><a href="mailto:club@hanifhawlader.com" style="color:${PAPER.W};text-decoration:none">club@hanifhawlader.com</a><br><a href="https://wa.me/34621309048" style="color:${PAPER.W};text-decoration:none">+34 621 309 048</a></td></tr></table>`;
+const clubSig = (origin, mail = 'club@vincentoro.com') => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="font-family:${PAPER.F};font-size:15px;line-height:1.6;color:${PAPER.INK}">Un saludo,<div style="padding:12px 0 10px"><img src="${origin}/brand/head-santoro.gif?v=${BRANDV['head-santoro.gif'] || ''}" width="300" height="120" alt="Hanif Hawlader, fundador de Vincentoro" style="display:block;width:300px;max-width:100%;height:auto;border:0;border-radius:12px"></div><a href="mailto:${mail}" style="color:${PAPER.W};text-decoration:none">${mail}</a><br><a href="https://wa.me/34621309048" style="color:${PAPER.W};text-decoration:none">+34 621 309 048</a></td></tr></table>`;
 /* Vincentoro Classic: la misma firma, con el correo general de la casa */
-const houseSig = origin => clubSig(origin).split('club@hanifhawlader.com').join('contacto@hanifhawlader.com');
+const houseSig = (origin, mail = 'contacto@vincentoro.com') => clubSig(origin, mail);
 /* una foto que llega de fuera: solo JPEG de verdad y de tamaño razonable */
 function jpegIn(v, max = 260000) {
   const m = typeof v === 'string' && v.length < max * 1.4 && v.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/]+=*)$/); if (!m) return null;
@@ -472,8 +471,8 @@ async function lead(req, env, origin, ctx) {
   const items = (Array.isArray(d.items) ? d.items : []).slice(0, 30).map(i => [s(i && i.name, 120), s(i && (i.qty || i.quantity), 10), s(i && i.ref, 40)]);
   const det = d.details && typeof d.details === 'object' ? Object.entries(d.details).slice(0, 30).map(([k, v]) => [s(k, 60), s(v, 1500)]).filter(r => r[1]) : [];
   const who = company || name || email, first = (name || '').split(' ')[0];
-  const quits = type === 'desistimiento', shop = quits || wait, brand = shop ? 'Vincentoro' : 'Vincentoro Club', house = 'contacto@hanifhawlader.com';
-  const to = shop ? env.SHOP_TO || house : env.LEAD_TO || 'club@hanifhawlader.com', from = shop ? env.SHOP_FROM || house : env.LEAD_FROM || 'club@hanifhawlader.com';
+  const quits = type === 'desistimiento', shop = quits || wait, brand = shop ? 'Vincentoro' : 'Vincentoro Club', house = box(env, quits ? 'ayuda' : 'contacto');
+  const to = shop ? env.SHOP_TO || house : env.LEAD_TO || box(env, 'club'), from = quits ? house : shop ? env.SHOP_FROM || house : env.LEAD_FROM || box(env, 'club');
   // the garment as the client left it: front and back, and the two sides
   const pics = d.images && typeof d.images === 'object' ? d.images : {}, front = jpegIn(pics.front), sides = front && jpegIn(pics.sides);
   const own = k => det.find(r => lc(r[0]) === k), garment = (own('prenda') || [])[1] || '', code = (own('código') || [])[1] || '', qty = (own('cantidad aproximada') || [])[1] || '';
@@ -500,7 +499,7 @@ async function lead(req, env, origin, ctx) {
   // Withdrawal from a purchase: the law asks for an immediate receipt with what was said, the day and the time
   if (quits) {
     const when = new Date().toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-    if (await under(env, 'rl:quit:' + email, 6) && await under(env, 'rl:quit-all:' + new Date().toISOString().slice(0, 10), 100, 172800)) ctx.waitUntil(sendTracked(env, origin, { from, to: email, name: name || email, subject: `Hemos recibido tu desistimiento, pedido ${ref}`, html: leadShell(origin, `Pedido ${esc(ref)}`, 'Hemos recibido tu desistimiento', `<p style="margin:0 0 14px">Este email es el justificante de que nos has comunicado que desistes de la compra. Guárdalo.</p>${leadRows([['Pedido', ref], ['Nombre', name || '-'], ['Recibido', when], ['Tu mensaje', message || '-']])}${leadHead('Qué pasa ahora')}<p style="margin:6px 0 0">Te escribimos con la dirección a la que enviar las prendas, sin usar y con sus etiquetas. Tienes 14 días para enviarlas y nosotros 14 días para devolverte el dinero por el mismo medio con el que pagaste.</p>`, houseSig(origin), 'Has recibido este email porque alguien ha enviado el formulario de desistimiento con tu dirección. Si no has sido tú, responde a este mensaje.', false), track: { open: false, click: false } }).catch(() => {}));
+    if (await under(env, 'rl:quit:' + email, 6) && await under(env, 'rl:quit-all:' + new Date().toISOString().slice(0, 10), 100, 172800)) ctx.waitUntil(sendTracked(env, origin, { from, to: email, name: name || email, subject: `Hemos recibido tu desistimiento, pedido ${ref}`, html: leadShell(origin, `Pedido ${esc(ref)}`, 'Hemos recibido tu desistimiento', `<p style="margin:0 0 14px">Este email es el justificante de que nos has comunicado que desistes de la compra. Guárdalo.</p>${leadRows([['Pedido', ref], ['Nombre', name || '-'], ['Recibido', when], ['Tu mensaje', message || '-']])}${leadHead('Qué pasa ahora')}<p style="margin:6px 0 0">Te escribimos con la dirección a la que enviar las prendas, sin usar y con sus etiquetas. Tienes 14 días para enviarlas y nosotros 14 días para devolverte el dinero por el mismo medio con el que pagaste.</p>`, houseSig(origin, house), 'Has recibido este email porque alguien ha enviado el formulario de desistimiento con tu dirección. Si no has sido tú, responde a este mensaje.', false), track: { open: false, click: false } }).catch(() => {}));
   }
   // The waiting list: the person sees what was kept, as it was left. Whoever writes the address may not be its owner, so nothing here can carry a link of theirs
   if (wait && await under(env, 'rl:cust:' + email, 4) && await under(env, 'rl:cust-all:' + new Date().toISOString().slice(0, 10), 150, 172800)) {
@@ -517,7 +516,7 @@ async function lead(req, env, origin, ctx) {
     const stepsHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:4px 0 0">${steps.map(([n2, t]) => `<tr><td width="34" valign="top" style="width:34px;padding:7px 0;color:${PAPER.W};font-family:${PAPER.F};font-size:19px;line-height:1.25;font-weight:600">${n2}</td><td valign="top" style="padding:7px 0;font-family:${PAPER.F};font-size:15px;line-height:1.5">${t}</td></tr>`).join('')}</table>`;
     const sig = clubSig(origin);
     const portal = env.PORTAL_URL && made ? leadBtn('Ver mi prenda en mi espacio', env.PORTAL_URL) : '';
-    const cust = leadShell(origin, `Solicitud ${esc(ref)}`, `Gracias${first ? ', ' + esc(first) : ''}`, `<p style="margin:0 0 16px">${made ? 'Hemos recibido tu prenda tal como la has configurado. Esto es lo que nos has pedido:' : 'Hemos recibido tu solicitud.'}</p>${drawing}${itemsTxt ? leadHead('Tus prendas') + leadRows(items.map(([nm, q]) => [nm, q ? q + ' uds' : ''])) : ''}${asked.length ? leadHead(made ? garment : 'Tu solicitud') + leadRows(made ? asked.slice(1) : asked) : ''}${message ? leadHead('Tu mensaje') + `<p style="margin:6px 0 0">${nl(message)}</p>` : ''}${leadHead('Qué pasa ahora')}${stepsHtml}<div style="padding-top:22px">${portal}${leadBtn('Escribir por WhatsApp', 'https://wa.me/34621309048?text=' + encodeURIComponent('Hola, tengo la solicitud ' + ref + ' de Vincentoro Club.'), !portal)}${leadBtn('Responder', 'mailto:club@hanifhawlader.com?subject=' + encodeURIComponent('Solicitud ' + ref), false)}</div>`, sig, 'Has recibido este email porque has hecho una solicitud en la web de Vincentoro Club. Si no has sido tú, ignóralo. No es un presupuesto ni te compromete a comprar.');
+    const cust = leadShell(origin, `Solicitud ${esc(ref)}`, `Gracias${first ? ', ' + esc(first) : ''}`, `<p style="margin:0 0 16px">${made ? 'Hemos recibido tu prenda tal como la has configurado. Esto es lo que nos has pedido:' : 'Hemos recibido tu solicitud.'}</p>${drawing}${itemsTxt ? leadHead('Tus prendas') + leadRows(items.map(([nm, q]) => [nm, q ? q + ' uds' : ''])) : ''}${asked.length ? leadHead(made ? garment : 'Tu solicitud') + leadRows(made ? asked.slice(1) : asked) : ''}${message ? leadHead('Tu mensaje') + `<p style="margin:6px 0 0">${nl(message)}</p>` : ''}${leadHead('Qué pasa ahora')}${stepsHtml}<div style="padding-top:22px">${portal}${leadBtn('Escribir por WhatsApp', 'https://wa.me/34621309048?text=' + encodeURIComponent('Hola, tengo la solicitud ' + ref + ' de Vincentoro Club.'), !portal)}${leadBtn('Responder', 'mailto:${mail}?subject=' + encodeURIComponent('Solicitud ' + ref), false)}</div>`, sig, 'Has recibido este email porque has hecho una solicitud en la web de Vincentoro Club. Si no has sido tú, ignóralo. No es un presupuesto ni te compromete a comprar.');
     ctx.waitUntil(sendTracked(env, origin, { from, to: email, name: name || email, subject: made ? `Tu ${lc(garment)} Vincentoro, solicitud ${ref}` : `Hemos recibido tu solicitud ${ref}, Vincentoro Club`, html: cust, track: { open: true, click: false }, attachments: [...inline, ...pdf] }).catch(() => {}));
   }
   ctx.waitUntil((async () => { const log = await kget(env, 'alog', []); log.unshift({ t: new Date().toISOString(), r: 'lead', txt: `Web · ${LEAD_KIND[type]} → ${who} (${ref})` }); await kput(env, 'alog', log.slice(0, 60)); })());
@@ -527,7 +526,7 @@ async function lead(req, env, origin, ctx) {
 /* ---------------- emails del ERP de Vincentoro Club (con el PDF adjunto) ----------------
  * No hay ninguna clave que guardar: el ERP manda el pase de Google con el que Hanif ha entrado, y aquí se
  * comprueba su firma con las claves públicas de Google. Solo valen los emails de administrador. */
-const ERP_ORIGINS = [/^https:\/\/([a-z0-9-]+\.)?santoro-erp\.pages\.dev$/];
+const ERP_ORIGINS = [/^https:\/\/(erp|portal)\.vincentoro\.com$/, /^https:\/\/([a-z0-9-]+\.)?santoro-erp\.pages\.dev$/];
 // El proyecto compartido de siempre y el propio de Vincentoro: durante la mudanza valen los pases de los dos.
 const ERP_PROJECTS = ['santoro-maison', 'gen-lang-client-0690156638'], ERP_ADMINS = ['admin@hawlader.eu', 'contacto@hanifhawlader.com'];
 // Este repositorio es público: de las demás cuentas de administrador solo está la huella SHA-256 del email.
@@ -558,7 +557,7 @@ async function erpUser(env, token, seal) { const who = await passOf(token); retu
  *      pública, que no sirve para entrar; su cara nunca sale del teléfono.
  * Quien pasa los dos recibe un sello de 12 horas para esa sesión, y la base de datos no abre sin él: la
  * pantalla se podría saltar, el sello no. El secreto con el que se sella nace aquí y no está en el código. */
-const GATE = 'puerta:v1', GATE_RP = 'santoro-erp.pages.dev', GATE_HOURS = 12, GATE_DEVICE = 60 * 60 * 24 * 30, te = t => new TextEncoder().encode(t);
+const GATE = 'puerta:v1', /* una llave de cara vale para la dirección en la que se hizo */ gateRp = o => (/\.vincentoro\.com$/.test(o) ? 'erp.vincentoro.com' : 'santoro-erp.pages.dev'), GATE_HOURS = 12, GATE_DEVICE = 60 * 60 * 24 * 30, te = t => new TextEncoder().encode(t);
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), sha = async t => hex(await crypto.subtle.digest('SHA-256', typeof t === 'string' ? te(t) : t));
 const u64 = b => b64(new Uint8Array(b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const same = (a, b) => { a = String(a); b = String(b); let n = a.length ^ b.length; for (let i = 0; i < a.length; i++) n |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1)); return n === 0; };
@@ -571,7 +570,7 @@ function derToRaw(d) { const out = new Uint8Array(64); let i = 2 + (d[1] & 0x80 
 async function gateSaid(d, type, challenge) {
   const raw = ub64(String(d.client || '')), c = JSON.parse(new TextDecoder().decode(raw)), a = ub64(String(d.auth || ''));
   if (c.type !== type || c.challenge !== challenge || !ERP_ORIGINS.some(r => r.test(c.origin)) || c.crossOrigin === true) return null;
-  if (a.length < 37 || hex(a.subarray(0, 32)) !== await sha(GATE_RP) || (a[32] & 5) !== 5) return null;
+  if (a.length < 37 || hex(a.subarray(0, 32)) !== await sha(gateRp(c.origin)) || (a[32] & 5) !== 5) return null;
   return { raw, a };
 }
 const keyIn = (alg, spki) => crypto.subtle.importKey('spki', ub64(spki), alg === -7 ? { name: 'ECDSA', namedCurve: 'P-256' } : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
@@ -614,7 +613,7 @@ async function gate(req, env, origin, path, ctx) {
     }
     return say({ error: 'cuenta' }, 403);
   }
-  const ask = async x => { const id = rid(), challenge = u64(crypto.getRandomValues(new Uint8Array(32))); await kput(env, 'puerta:reto:' + id, { ...x, challenge, session: who.session }, { expirationTtl: 600 }); return { reto: id, challenge, rp: GATE_RP, user: u64(te((await sha(who.email)).slice(0, 32))), email: who.email, llaves: x.kind === 'cara' ? g.keys.map(k => k.id) : [] }; };
+  const ask = async x => { const id = rid(), challenge = u64(crypto.getRandomValues(new Uint8Array(32))); await kput(env, 'puerta:reto:' + id, { ...x, challenge, session: who.session }, { expirationTtl: 600 }); return { reto: id, challenge, rp: gateRp(o), user: u64(te((await sha(who.email)).slice(0, 32))), email: who.email, llaves: x.kind === 'cara' ? g.keys.map(k => k.id) : [] }; };
   const take = async kind => { const id = String(d.reto || ''), k = 'puerta:reto:' + id, r = /^[0-9a-f]{32}$/.test(id) ? await kget(env, k) : null; if (!r || r.kind !== kind || r.session !== who.session) return null; await env.DB.delete(k); return r; };
   const pass = async s => { const until = Date.now() + GATE_HOURS * 36e5; return { until, sello: await sealOf(s.secret, who.session, until) }; };
   const remember = async s => { const t = rid(24); s.devices = [{ h: await sha(t), name: device, at: new Date().toISOString() }, ...(s.devices || [])].slice(0, 12); return t; };
@@ -683,11 +682,13 @@ async function erpMail(req, env, origin) {
   const files = (Array.isArray(d.files) ? d.files : []).slice(0, 4).map(f => ({ name: s(f && f.name, 120).replace(/[^\w.\- ]/g, '') || 'Vincentoro.pdf', type: 'application/pdf', data: s(f && f.data, 3400000) })).filter(f => /^JVBERi0[A-Za-z0-9+/]+=*$/.test(f.data)); // only real PDFs
   const front = jpegIn(d.image), inline = front ? [{ name: 'prenda.jpg', type: 'image/jpeg', data: front.data, cid: 'prenda' }] : [];
   const rows = (Array.isArray(d.rows) ? d.rows : []).slice(0, 30).map(r => [s(r && r[0], 80), s(r && r[1], 600)]).filter(r => r[1]);
-  const b = d.button && /^https:\/\/([a-z0-9-]+\.)*(santoro-erp\.pages\.dev|santoro-546\.pages\.dev|hanifhawlader\.com)\//.test(s(d.button.url, 400)) ? leadBtn(esc(s(d.button.label, 60)), s(d.button.url, 400)) : '';
-  const shop = d.world === 'classic'; // `news`: the person asked for them, so nobody counts when they open it
-  const html = leadShell(origin, esc(s(d.sub, 160)), esc(s(d.title, 160)), leadText(s(d.text, 6000)) + (front ? leadPic('prenda', s(d.alt, 120) || 'Tu prenda, delante y detrás') : '') + (rows.length ? leadRows(rows) : '') + (b ? `<div style="padding-top:20px">${b}</div>` : ''), shop ? houseSig(origin) : clubSig(origin), esc(s(d.legal, 700)), !shop);
+  const b = d.button && /^https:\/\/([a-z0-9-]+\.)*(vincentoro\.com|santoro-erp\.pages\.dev|santoro-546\.pages\.dev|hanifhawlader\.com)\//.test(s(d.button.url, 400)) ? leadBtn(esc(s(d.button.label, 60)), s(d.button.url, 400)) : '';
+  // the ERP says which desk it is (pedidos, ayuda, recibos...); only the ones of the house are taken
+  const desk = ['contacto', 'club', 'pedidos', 'ayuda', 'compras', 'facturas', 'recibos', 'hanif'].includes(d.box) ? box(env, d.box) : '';
+  const shop = d.world === 'classic', from = desk || (shop ? env.SHOP_FROM || box(env, 'contacto') : env.LEAD_FROM || box(env, 'club')); // `news`: the person asked for them, so nobody counts when they open it
+  const html = leadShell(origin, esc(s(d.sub, 160)), esc(s(d.title, 160)), leadText(s(d.text, 6000)) + (front ? leadPic('prenda', s(d.alt, 120) || 'Tu prenda, delante y detrás') : '') + (rows.length ? leadRows(rows) : '') + (b ? `<div style="padding-top:20px">${b}</div>` : ''), clubSig(origin, from), esc(s(d.legal, 700)), !shop);
   if (once) await env.DB.put('erp:once:' + once, '1', { expirationTtl: 60 * 60 * 24 * 90 });
-  try { await sendTracked(env, origin, { from: shop ? env.SHOP_FROM || 'contacto@hanifhawlader.com' : env.LEAD_FROM || 'club@hanifhawlader.com', to, name: s(d.name, 120) || to, subject: s(d.subject, 200) || 'Vincentoro', html, text: s(d.text, 2000), track: { open: d.news !== true, click: false }, attachments: [...inline, ...files] }); }
+  try { await sendTracked(env, origin, { from, to, name: s(d.name, 120) || to, subject: s(d.subject, 200) || 'Vincentoro', html, text: s(d.text, 2000), track: { open: d.news !== true, click: false }, attachments: [...inline, ...files] }); }
   catch (e) { if (once) await env.DB.delete('erp:once:' + once); return json({ error: 'mail', detail: e.message }, 502, cors); }
   return json({ ok: true }, 200, cors);
 }
@@ -701,10 +702,10 @@ const fsVal = v => !v ? null : 'stringValue' in v ? v.stringValue : 'integerValu
 const fsMap = f => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, fsVal(v)]));
 /* Un club o una empresa pide su cuenta: Hanif lo sabe aunque el ERP esté cerrado, y quien la pide sabe que ha llegado. Abrirla es cosa del ERP. */
 async function altaNotice(env, origin, cors, mark, email, a) {
-  const s = (v, n = 200) => String(v == null ? '' : v).trim().slice(0, n), d = a.data || {}, [, kind, units, ...need] = String(a.text).slice(0, 3000).split('\n'), org = s(d.org) || email, from = env.LEAD_FROM || 'club@hanifhawlader.com';
+  const s = (v, n = 200) => String(v == null ? '' : v).trim().slice(0, n), d = a.data || {}, [, kind, units, ...need] = String(a.text).slice(0, 3000).split('\n'), org = s(d.org) || email, from = env.LEAD_FROM || box(env, 'club');
   await env.DB.put(mark, '1', { expirationTtl: 60 * 60 * 24 * 90 });
   const list = leadRows([['Quién', s(kind, 60)], ['Nombre', s(d.name)], ['Email', email], ['Teléfono', s(d.phone, 60)], ['CIF', s(d.nif, 40)], ['Prendas', s(units, 60)], ['Qué busca', s(need.join('\n'), 2000)]].filter(r => r[1]));
-  try { await sendTracked(env, origin, { from, to: env.LEAD_TO || 'club@hanifhawlader.com', name: 'Vincentoro Club', subject: `Pide una cuenta del Club: ${org}`, html: leadShell(origin, 'Pide una cuenta del Club', esc(org), list + `<div style="padding-top:22px">${leadBtn('Decidir en el ERP', 'https://santoro-erp.pages.dev/')}</div>`), track: { open: false, click: false } }); }
+  try { await sendTracked(env, origin, { from, to: env.LEAD_TO || box(env, 'club'), name: 'Vincentoro Club', subject: `Pide una cuenta del Club: ${org}`, html: leadShell(origin, 'Pide una cuenta del Club', esc(org), list + `<div style="padding-top:22px">${leadBtn('Decidir en el ERP', ERP_HOME + '/')}</div>`), track: { open: false, click: false } }); }
   catch (e) { await env.DB.delete(mark); return json({ error: 'mail' }, 502, cors); }
   if (SHOP_MAIL.test(email)) try { await sendTracked(env, origin, { from, to: email, name: org, subject: 'Hemos recibido tu solicitud, Vincentoro Club', html: leadShell(origin, esc(org), 'Estamos abriendo tu cuenta', leadText('Una persona revisa tus datos en menos de 24 horas laborables. Cuando tu espacio esté abierto te llega otro email para entrar.') + '<p style="margin:18px 0 0"><b>¿No has sido tú?</b> Responde a este email y lo borramos.</p>', clubSig(origin)), track: { open: false, click: false } }); } catch (e) { /* Hanif already knows */ }
   return json({ ok: true }, 200, cors);
@@ -728,9 +729,9 @@ async function againNotice(req, env, origin) {
   const s = (v, n = 300) => String(v == null ? '' : v).trim().slice(0, n), num = v => Math.max(0, Math.floor(Number(v) || 0)); let units = 0;
   const rows = a.data.items.slice(0, 20).map(i => { const z = Object.entries((i && i.sizes) || {}).slice(0, 60).filter(([, n]) => num(n)); units += z.reduce((t, [, n]) => t + num(n), 0); return [s(i && i.name, 120) || 'Prenda', z.map(([k, n]) => `${num(n)} de la ${s(k, 12)}`).join(', ') || '-']; });
   await env.DB.put(mark, '1', { expirationTtl: 60 * 60 * 24 * 90 });
-  const club = s((src.client || {}).org || (src.client || {}).name, 160) || who.email, d = src.direct || {}, boss = d.on && d.approver && lc(d.approver) !== who.email ? lc(d.approver) : '', change = a.data.change === true, from = env.LEAD_FROM || 'club@hanifhawlader.com', portal = env.PORTAL_URL || 'https://santoro-erp.pages.dev/?portal';
+  const club = s((src.client || {}).org || (src.client || {}).name, 160) || who.email, d = src.direct || {}, boss = d.on && d.approver && lc(d.approver) !== who.email ? lc(d.approver) : '', change = a.data.change === true, from = env.LEAD_FROM || box(env, 'club'), portal = PORTAL(env);
   const list = leadRows([...rows, ['Total', `${units} ${units === 1 ? 'prenda' : 'prendas'}`], ['Repite', s(src.number, 40)], ['Diseño', change ? 'Con un cambio' : 'Igual que la última vez'], ...(s(a.text, 2000) ? [['Nota', s(a.text, 2000)]] : [])]);
-  try { await sendTracked(env, origin, { from, to: env.LEAD_TO || 'club@hanifhawlader.com', name: 'Vincentoro Club', subject: `Pedido desde el portal, ${club}, ${units} prendas`, html: leadShell(origin, 'Pedido desde el portal', esc(club), leadRows([['Lo pide', who.email]]) + list + `<div style="padding-top:22px">${leadBtn('Abrir el ERP', 'https://santoro-erp.pages.dev/')}</div>`), track: { open: false, click: false } }); }
+  try { await sendTracked(env, origin, { from, to: env.LEAD_TO || box(env, 'club'), name: 'Vincentoro Club', subject: `Pedido desde el portal, ${club}, ${units} prendas`, html: leadShell(origin, 'Pedido desde el portal', esc(club), leadRows([['Lo pide', who.email]]) + list + `<div style="padding-top:22px">${leadBtn('Abrir el ERP', ERP_HOME + '/')}</div>`), track: { open: false, click: false } }); }
   catch (e) { await env.DB.delete(mark); return json({ error: 'mail' }, 502, cors); }
   // never to an address the caller has chosen: only those of the client's own card
   for (const to of [...new Set([who.email, lc((src.emails || [])[0]), boss])].filter(t => SHOP_MAIL.test(t))) {
@@ -744,7 +745,7 @@ async function againNotice(req, env, origin) {
 /* ---------------- pedido de la tienda (Vincentoro Classic) ----------------
  * La caja de la web avisa con el número del pago y su secreto. Aquí no se cree nada de lo que llega: se pregunta a la
  * propia caja, que lo comprueba en Stripe, y el email va solo a la dirección con la que se compró. Un pago, un email. */
-const TILL_HOST = /^([a-z0-9-]+\.)?santoro-546\.pages\.dev$/;
+const TILL_HOST = /^((www\.)?vincentoro\.com|([a-z0-9-]+\.)?santoro-546\.pages\.dev)$/;
 const money = n => (Number(n) || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
 const SHOP_MAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/;
 /* Pregunta a la caja. Devuelve { stop } si ya está hecho o no es válido, o { d, got } con lo que dice la caja */
@@ -768,14 +769,14 @@ async function shopOrder(req, env, origin) {
   const items = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:4px 0 6px">${(o.items || []).slice(0, 40).map(i => `<tr>${/^https:\/\/[^\s"'<>]+$/.test(i.image || '') ? `<td width="76" valign="top" style="width:76px;${cell}"><img src="${esc(i.image)}" width="62" alt="" style="display:block;width:62px;height:auto;border:0;background:#ECE8D8"></td>` : ''}<td valign="top" align="left"${/^https:/.test(i.image || '') ? '' : ' colspan="2"'} style="${cell};padding-right:12px">${esc(s(i.title))}<div style="font-size:13.5px;color:${MUT}">${esc([s(i.variantTitle, 200), i.embroideryInitials ? 'bordado ' + s(i.embroideryInitials, 160) : '', i.quantity > 1 ? i.quantity + ' unidades' : ''].filter(Boolean).join(', '))}</div></td><td valign="top" align="right" style="${cell};white-space:nowrap">${money(i.price * i.quantity)}</td></tr>`).join('')}</table>`;
   const sums = leadRows([['Prendas', money(o.subtotal)], ...(o.discount ? [['Descuento', '-' + money(o.discount)]] : []), [o.shippingName ? s(o.shippingName, 60) : 'Envío', o.shipping ? money(o.shipping) : 'Gratis'], ['Total, IVA incluido', money(o.total)], ...(o.gift ? [['Con tarjeta regalo', '-' + money(o.gift)], ['Pagado ahora', money(o.total - o.gift)]] : [])]);
   const where = leadRows([['Nombre', `${s(a.firstName, 80)} ${s(a.lastName, 80)}`.trim()], ['Dirección', [s(a.address1), s(a.address2)].filter(Boolean).join(', ')], ['Ciudad', [s(a.zip, 10), s(a.city, 80)].filter(Boolean).join(' ')], ...(a.phone ? [['Teléfono', s(a.phone, 40)]] : [])]);
-  const quit = `${site}/#/desistir?pedido=${encodeURIComponent(o.number)}`, test = o.test ? '[Prueba] ' : '', first = s(a.firstName || o.name, 60).split(' ')[0], from = env.SHOP_FROM || 'contacto@hanifhawlader.com';
-  const html = leadShell(origin, `Pedido ${esc(o.number)}`, `Gracias${first ? ', ' + esc(first) : ''}`, `<p style="margin:0 0 16px">${o.test ? '<b>Es una compra de prueba: no se ha cobrado nada.</b><br>' : ''}Hemos recibido tu pago y tu pedido ya está en nuestro taller de Cantabria. Te escribiremos en cuanto salga, con su número de seguimiento.</p>${leadHead('Tus prendas')}${items}${sums}${leadHead('Dónde lo enviamos')}${where}<div style="padding-top:22px">${leadBtn('Ver mi pedido', site + '/#/account')}${leadBtn('Escribir por WhatsApp', 'https://wa.me/34621309048?text=' + encodeURIComponent('Hola, tengo el pedido ' + o.number + ' de Vincentoro.'), false)}</div>${leadHead('Si cambias de idea')}<p style="margin:6px 0 0">Tienes 14 días desde que lo recibes para devolverlo sin dar explicaciones. Quedan fuera las prendas bordadas para ti. <a href="${esc(quit)}" style="color:${W};text-decoration:underline">Desistir del contrato aquí</a></p>`, houseSig(origin), `Este email confirma tu compra. Las condiciones que has aceptado están en <a href="${esc(site)}/#/legal/condiciones" style="color:${MUT}">las condiciones de venta</a>.`, false);
+  const quit = `${site}/#/desistir?pedido=${encodeURIComponent(o.number)}`, test = o.test ? '[Prueba] ' : '', first = s(a.firstName || o.name, 60).split(' ')[0], from = env.ORDER_FROM || box(env, 'pedidos');
+  const html = leadShell(origin, `Pedido ${esc(o.number)}`, `Gracias${first ? ', ' + esc(first) : ''}`, `<p style="margin:0 0 16px">${o.test ? '<b>Es una compra de prueba: no se ha cobrado nada.</b><br>' : ''}Hemos recibido tu pago y tu pedido ya está en nuestro taller de Cantabria. Te escribiremos en cuanto salga, con su número de seguimiento.</p>${leadHead('Tus prendas')}${items}${sums}${leadHead('Dónde lo enviamos')}${where}<div style="padding-top:22px">${leadBtn('Ver mi pedido', site + '/#/account')}${leadBtn('Escribir por WhatsApp', 'https://wa.me/34621309048?text=' + encodeURIComponent('Hola, tengo el pedido ' + o.number + ' de Vincentoro.'), false)}</div>${leadHead('Si cambias de idea')}<p style="margin:6px 0 0">Tienes 14 días desde que lo recibes para devolverlo sin dar explicaciones. Quedan fuera las prendas bordadas para ti. <a href="${esc(quit)}" style="color:${W};text-decoration:underline">Desistir del contrato aquí</a></p>`, houseSig(origin, from), `Este email confirma tu compra. Las condiciones que has aceptado están en <a href="${esc(site)}/#/legal/condiciones" style="color:${MUT}">las condiciones de venta</a>.`, false);
   try { await sendTracked(env, origin, { from, to: o.email, name: s(a.firstName || o.email, 80), subject: `${test}Tu pedido Vincentoro ${o.number}`, html, track: { open: false, click: false } }); }
   catch (e) { await env.DB.delete(once); return json({ error: 'mail', detail: e.message }, 502); }
   // a notice for the house; if this one fails the client has already been told, so nothing is repeated
   try {
-    const team = leadShell(origin, `Pedido ${esc(o.number)}`, `${test}${esc(money(o.total))}`, leadHead('Prendas') + items + sums + leadHead('Cliente') + leadRows([['Email', o.email]]) + where + `<div style="padding-top:22px">${leadBtn('Abrir en el ERP', 'https://santoro-erp.pages.dev/#classic/orders')}</div>`, '', '', false);
-    const msg = { subject: `${test}Pedido nuevo ${o.number} · ${money(o.total)}`, body: { contentType: 'HTML', content: team }, toRecipients: rcpt(env.SHOP_TO || 'contacto@hanifhawlader.com'), replyTo: rcpt(o.email) };
+    const team = leadShell(origin, `Pedido ${esc(o.number)}`, `${test}${esc(money(o.total))}`, leadHead('Prendas') + items + sums + leadHead('Cliente') + leadRows([['Email', o.email]]) + where + `<div style="padding-top:22px">${leadBtn('Abrir en el ERP', ERP_HOME + '/#classic/orders')}</div>`, '', '', false);
+    const msg = { subject: `${test}Pedido nuevo ${o.number} · ${money(o.total)}`, body: { contentType: 'HTML', content: team }, toRecipients: rcpt(env.SHOP_TO || box(env, 'pedidos')), replyTo: rcpt(o.email) };
     if (lc(from) !== allowed(env)) msg.from = { emailAddress: { address: from, name: 'Tienda Vincentoro' } };
     await sendOut(env, msg, false);
   } catch (e) { /* the order is in the ERP anyway */ }
@@ -821,7 +822,7 @@ async function bagsGo(env, origin, t = Date.now()) {
   const h = madridHour(t); if (h < 9 || h >= 21) return; const l = await env.DB.list({ prefix: 'bolsa:', limit: 1000 });
   for (const k of (l.keys || []).filter(k => k.metadata && k.metadata.n && k.metadata.n <= t).slice(0, 10)) {
     const b = await kget(env, k.name); if (!b || b.sent >= 2) continue; const m = bagMail(env, origin, b); b.sent++; await bagPut(env, b, b.sent < 2 ? t + BAG_NEXT : 0); // se apunta antes de mandar: si algo falla no se repite
-    try { await sendTracked(env, origin, { from: env.SHOP_FROM || 'contacto@hanifhawlader.com', to: b.email, name: b.name || b.email, subject: (b.test ? '[Prueba] ' : '') + m.subject, html: m.html, track: { open: false, click: false } }); } catch (e) { console.error('bolsa', e.message); }
+    try { await sendTracked(env, origin, { from: env.SHOP_FROM || box(env, 'contacto'), to: b.email, name: b.name || b.email, subject: (b.test ? '[Prueba] ' : '') + m.subject, html: m.html, track: { open: false, click: false } }); } catch (e) { console.error('bolsa', e.message); }
   }
 }
 /* la lista para el ERP */
@@ -838,7 +839,7 @@ async function shopCard(req, env, origin) {
   const { stop, d, got } = await askTill(req, env, 'tarjeta-ver', /^pi_[A-Za-z0-9]{6,80}$/); if (stop) return stop;
   const k = got.paid && got.card; if (!k || !/^TR(-[2-9A-HJ-NP-Z]{4}){4}$/.test(k.code || '') || !SHOP_MAIL.test(k.email || '')) return json({ error: 'card' }, 404);
   const s = (v, n = 80) => String(v == null ? '' : v).trim().slice(0, n), { W, F } = PAPER, direct = SHOP_MAIL.test(k.toEmail || '') && lc(k.toEmail) !== lc(k.email), site = SITE(env);
-  const from = env.SHOP_FROM || 'contacto@hanifhawlader.com', test = k.test ? '[Prueba] ' : '', mark = 'shop:once:' + d.id, ttl = { expirationTtl: 60 * 60 * 24 * 120 }, worth = money(k.amount).replace(',00', '');
+  const from = env.ORDER_FROM || box(env, 'pedidos'), test = k.test ? '[Prueba] ' : '', mark = 'shop:once:' + d.id, ttl = { expirationTtl: 60 * 60 * 24 * 120 }, worth = money(k.amount).replace(',00', '');
   const said = s(k.message, 300).split('\n').map(esc).join('<br>');
   // la tarjeta en el propio email: tapa vino con su etiqueta crema, como la del PDF
   const cream = PAPER.C, line = (px, txt, extra = '') => `<div style="font-size:${px}px;line-height:1.4;${extra}">${txt}</div>`;
@@ -848,9 +849,9 @@ async function shopCard(req, env, origin) {
   const fake = k.test ? '<p style="margin:0 0 14px"><b>Es una compra de prueba: no se ha cobrado nada.</b></p>' : '';
   const post = async (part, to, name, subject, html) => { if (await env.DB.get(mark + part)) return; await sendTracked(env, origin, { from, to, name, subject: test + subject, html, attachments: pdf, track: { open: false, click: false } }); await env.DB.put(mark + part, '1', ttl); };
   try {
-    if (direct) await post(':para', k.toEmail, s(k.to) || k.toEmail, `${s(k.from)} te regala Vincentoro`, leadShell(origin, 'Tarjeta regalo', `${esc(s(k.from))} te hace un regalo`, fake + card + how, houseSig(origin), '', false));
+    if (direct) await post(':para', k.toEmail, s(k.to) || k.toEmail, `${s(k.from)} te regala Vincentoro`, leadShell(origin, 'Tarjeta regalo', `${esc(s(k.from))} te hace un regalo`, fake + card + how, houseSig(origin, from), '', false));
     await post(':recibo', k.email, s(k.from) || k.email, `Tu tarjeta regalo Vincentoro ${s(k.number, 30)}`, leadShell(origin, `Recibo ${esc(s(k.number, 30))}`, 'Tu tarjeta regalo está lista',
-      `${fake}<p style="margin:0 0 14px">${direct ? `Se la hemos mandado a ${esc(s(k.toEmail, 160))}.` : 'Aquí la tienes, para que la regales cuando quieras. Puedes reenviar este email o copiar el código.'}</p>${card}${direct ? '' : how}${leadHead('Tu compra')}${leadRows([['Número', s(k.number, 30)], ['Importe pagado', money(k.amount)]])}<p style="margin:14px 0 0">Tienes 14 días para devolverla si no se ha usado. Respóndenos a este email.</p>`, houseSig(origin), '', false));
+      `${fake}<p style="margin:0 0 14px">${direct ? `Se la hemos mandado a ${esc(s(k.toEmail, 160))}.` : 'Aquí la tienes, para que la regales cuando quieras. Puedes reenviar este email o copiar el código.'}</p>${card}${direct ? '' : how}${leadHead('Tu compra')}${leadRows([['Número', s(k.number, 30)], ['Importe pagado', money(k.amount)]])}<p style="margin:14px 0 0">Tienes 14 días para devolverla si no se ha usado. Respóndenos a este email.</p>`, houseSig(origin, from), '', false));
     await env.DB.put(mark, '1', ttl);
   } catch (e) { return json({ error: 'mail', detail: e.message }, 502); }
   return json({ ok: true });
