@@ -15,6 +15,7 @@
  *   LEAD_TO / LEAD_FROM (opcional) destino y remitente de los avisos del formulario web, por defecto club@hanifhawlader.com
  *   SHOP_TO / SHOP_FROM (opcional) lo mismo para la tienda y la lista de espera, por defecto contacto@hanifhawlader.com
  *   RESEND_KEY       (secreto, opcional) clave de Resend con permiso solo para enviar. Lo que sale de una dirección de vincentoro.com va por ahí
+ *   BUFFER_KEY       (secreto, opcional) clave de Buffer para publicar en todas las redes desde el ERP
  *   PORTAL_URL       (opcional) dirección del portal del cliente. Si está puesta, los emails llevan el botón «Ver mi prenda»
  *   ORDER_FROM       (opcional) remitente de los emails de marca, por defecto pedidos@hanifhawlader.com
  * Enlace KV (Bindings): nombre DB
@@ -510,7 +511,7 @@ function leadCors(req) {
   if (!LEAD_ORIGINS.some(r => r.test(o))) return null;
   return { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400', vary: 'origin' };
 }
-const LEAD_KIND = { club_quote: 'Solicitud de presupuesto', club_contact: 'Nuevo contacto', waitlist: 'Lista de espera', desistimiento: 'Desistimiento' };
+const LEAD_KIND = { club_quote: 'Solicitud de presupuesto', club_contact: 'Nuevo contacto', waitlist: 'Reserva de prenda', desistimiento: 'Desistimiento' };
 /* Los emails llevan el mismo papel que los PDFs: marco con los signos de Vincentoro en las cuatro esquinas.
  * Outlook reescribe el HTML con saltos y sangrías, así que nunca se usa white-space:pre-wrap: los saltos son <br>.
  * Gmail quita las fuentes de fuera: en iPhone y Mac entra Optima, la más parecida a El Messiri y con cifras alineadas. */
@@ -593,7 +594,7 @@ async function lead(req, env, origin, ctx) {
   const itemsTxt = items.map(([nm, q, r]) => (q ? q + ' × ' : '') + nm + (r ? ' (' + r + ')' : '')).join('\n');
   people.push(['Privacidad', d.consentPrivacy ? 'Aceptada' : 'No'], ['Ofertas por email', d.consentMarketing ? 'Sí' : 'No']);
   const wa = leadPhone(phone);
-  const reply = `mailto:${email}?subject=${encodeURIComponent(wait ? 'Vincentoro, tu sitio en la lista' : quits ? 'Vincentoro, pedido ' + ref : 'Vincentoro Club, solicitud ' + ref)}&body=${encodeURIComponent('Hola ' + (first || '') + ',\n\n')}`;
+  const reply = `mailto:${email}?subject=${encodeURIComponent(wait ? 'Vincentoro, la prenda que te interesa' : quits ? 'Vincentoro, pedido ' + ref : 'Vincentoro Club, solicitud ' + ref)}&body=${encodeURIComponent('Hola ' + (first || '') + ',\n\n')}`;
   const team = leadShell(origin, back ? 'Avisar cuando vuelva' : wait ? 'Alguien espera a Vincentoro' : `${LEAD_KIND[type]}, ${esc(ref)}`, esc(who), drawing + (asked.length || itemsTxt ? leadHead('Lo que ha elegido') + leadRows([...(itemsTxt ? [['Prendas', itemsTxt]] : []), ...asked]) : '') + (message ? leadHead('Su mensaje') + `<p style="margin:6px 0 0">${nl(message)}</p>` : '') + leadHead('Quién es') + leadRows(people) + `<div style="padding-top:22px">${leadBtn('Responder', reply)}${wa ? leadBtn('WhatsApp', 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola ' + (first || '') + ', soy Hanif de ' + brand + '. Te escribo por tu ' + (quits ? 'pedido ' : 'solicitud ') + ref + '.'), false) : ''}</div>`, '', '', !shop);
   const files = [...inline, ...pdf].map(a => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.name, contentType: a.type, contentBytes: a.data, ...(a.cid ? { isInline: true, contentId: a.cid } : {}) }));
   const msg = { subject: wait ? `Vincentoro · ${back ? 'Avisar cuando vuelva' : LEAD_KIND[type]} · ${garment || s(d.collection, 60) || 'Vincentoro Classic'} · ${who}` : `${brand} · ${made ? garment : LEAD_KIND[type]} · ${who} · ${ref}`, body: { contentType: 'HTML', content: team }, toRecipients: rcpt(to), replyTo: rcpt(email), ...(files.length ? { attachments: files } : {}) };
@@ -609,9 +610,9 @@ async function lead(req, env, origin, ctx) {
   if (wait && await under(env, 'rl:cust:' + email, 4) && await under(env, 'rl:cust-all:' + new Date().toISOString().slice(0, 10), 150, 172800)) {
     const piece = plainBit(garment, 60), about = plainBit(d.collection, 120), kept = spec.slice(0, 10).map(([k, v]) => [plainBit(k, 30), plainBit(v)]).filter(r => r[0] && r[1]);
     const rows = back ? [['Prenda', about]].filter(r => r[1]) : [...(piece ? [['Prenda', piece]] : []), ...kept];
-    const say = back ? 'Hemos apuntado la prenda y tu talla. En cuanto vuelva a estar lista, te escribimos a este correo.' : rows.length ? 'Gracias por esperar con nosotros. Hemos guardado tu sitio y también lo que has elegido.' : 'Gracias por esperar con nosotros. Tu sitio ya está guardado.';
-    const next = back ? 'Las prendas que vuelven no se apartan: van a quien llega primero. Por eso te avisamos en el momento.' : 'El día que abramos los pedidos te escribimos con el enlace. Hasta entonces no tienes que pagar nada ni hacer nada más.';
-    ctx.waitUntil(sendTracked(env, origin, { from, to: email, name: name || email, subject: back ? 'Te avisamos en cuanto vuelva' : 'Ya estás en la lista de Vincentoro', html: leadShell(origin, back ? '' : 'Vincentoro Classic, 2027', back ? 'Te avisamos en cuanto vuelva' : 'Ya estás en la lista', `<p style="margin:0 0 16px">${say}</p>${front ? leadPic('prenda', piece || 'Vincentoro Classic') : ''}${rows.length ? leadHead(back ? 'Lo que esperas' : 'Lo que has elegido') + leadRows(rows) : ''}${leadHead('Qué pasa ahora')}<p style="margin:6px 0 0">${next}</p>${back ? '' : '<p style="margin:12px 0 0">Cada prenda se cose para quien la pide, en nuestro taller de Cantabria. Por eso empezamos por quienes ya estáis en la lista.</p>'}<div style="padding-top:22px">${leadBtn(back ? 'Volver a la tienda' : piece ? 'Ver la prenda' : 'Descubrir la casa', ownPage(d.route, env))}</div>`, houseSig(origin), 'Has recibido este email porque alguien ha escrito tu dirección en la lista de espera de Vincentoro. Si no has sido tú, o si quieres salir de la lista, responde con la palabra BAJA.', false), track: { open: false, click: false }, attachments: inline.slice(0, 1) }).catch(() => {}));
+    const say = back ? 'Hemos apuntado la prenda y tu talla. En cuanto vuelva a estar lista, te escribimos a este correo.' : rows.length ? 'Gracias. Hemos guardado lo que has elegido, tal como lo has dejado.' : 'Gracias por escribirnos. Ya tenemos tu email.';
+    const next = back ? 'Las prendas que vuelven no se apartan: van a quien llega primero. Por eso te avisamos en el momento.' : 'Te escribimos a este correo con el precio y el plazo. Hasta entonces no tienes que pagar nada.';
+    ctx.waitUntil(sendTracked(env, origin, { from, to: email, name: name || email, subject: back ? 'Te avisamos en cuanto vuelva' : 'Hemos recibido tu petición, Vincentoro', html: leadShell(origin, back ? '' : 'Vincentoro Classic', back ? 'Te avisamos en cuanto vuelva' : 'Hemos recibido tu petición', `<p style="margin:0 0 16px">${say}</p>${front ? leadPic('prenda', piece || 'Vincentoro Classic') : ''}${rows.length ? leadHead(back ? 'Lo que esperas' : 'Lo que has elegido') + leadRows(rows) : ''}${leadHead('Qué pasa ahora')}<p style="margin:6px 0 0">${next}</p>${back ? '' : '<p style="margin:12px 0 0">Cada prenda se cose para quien la pide, en nuestro taller de Cantabria.</p>'}<div style="padding-top:22px">${leadBtn(back ? 'Volver a la tienda' : piece ? 'Ver la prenda' : 'Descubrir la casa', ownPage(d.route, env))}</div>`, houseSig(origin), 'Has recibido este email porque alguien ha escrito tu dirección en la web de Vincentoro. Si no has sido tú, o si no quieres más emails, responde con la palabra BAJA.', false), track: { open: false, click: false }, attachments: inline.slice(0, 1) }).catch(() => {}));
   }
   // 2 · confirmation to the customer of Vincentoro Club. Anyone can type any address in a form,
   // so the same person never gets more than 4 a day and the whole site never sends more than 150.
@@ -966,11 +967,95 @@ async function shopCard(req, env, origin) {
 const IG = 'https://graph.instagram.com', IG_KEY = 'redes:instagram', IG_SCOPE = 'instagram_business_basic,instagram_business_content_publish', IG_ID = /^[\w.]{1,40}$/;
 async function igAsk(url, o) { const r = await fetch(url, o), d = await r.json().catch(() => ({})); if (!r.ok || d.error) { const e = new Error((d.error && (d.error.error_user_msg || d.error.message)) || d.error_message || 'instagram ' + r.status); e.code = d.error && d.error.code; throw e; } return d; }
 const igForm = o => ({ method: 'POST', body: new URLSearchParams(o) });
+/* ---------------- todas las redes desde un solo sitio ----------------
+ * El ERP escribe una vez y sale en Instagram, TikTok, YouTube, LinkedIn... al momento o a una hora. TikTok y YouTube no
+ * dejan publicar en abierto a una app propia, así que pasa por Buffer, que ya tiene su permiso. La clave la pone Hanif en
+ * Cloudflare (BUFFER_KEY); nunca sale de aquí. Gratis con 3 cuentas; las demás se pagan en Buffer. */
+const BUF = 'https://api.buffer.com', BUF_UP = 'https://uploads.buffer.com/uploads', BRANDS = ['vincentoro', 'hanif', 'expediente'], BRAND_KEY = 'redes:marcas', BUF_ID = /^[\w-]{6,60}$/;
+const NET = { instagram: { max: 2200, tags: 5, media: 1 }, tiktok: { max: 2200, tags: 5, media: 1 }, youtube: { max: 4900, tags: 3, media: 1, video: 1 }, linkedin: { max: 3000, tags: 3 }, facebook: { max: 5000, tags: 3 }, threads: { max: 500, tags: 1 }, twitter: { max: 280, tags: 2 } };
+const ABOUT = { vincentoro: 'Vincentoro, marca española de ropa de Cantabria desde 2027 (Vincentoro Classic: ropa de vestir cosida al pedirla; Vincentoro Club: equipaciones para clubes y empresas). Lema: Vence con elegancia. Tono: lujo discreto, breve, cálido, sin emojis ni exageraciones.', hanif: 'Hanif Hawlader, creador y diseñador que vive en Santander. Habla en primera persona, cercano y sencillo, sin emojis o con uno como mucho.', expediente: 'Expediente, canal de YouTube que empieza en 2027. Tono: intriga, claro y directo, sin prometer nada que el vídeo no dé.' };
+async function buf(env, query, variables) {
+  const r = await fetch(BUF, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.BUFFER_KEY }, body: JSON.stringify({ query, variables }) }), d = await r.json().catch(() => ({}));
+  if (r.status === 401 || r.status === 403) { const e = new Error('clave'); e.code = 'clave'; throw e; } if (r.status === 429) { const e = new Error('Buffer pide esperar un rato'); e.code = 'rate'; throw e; }
+  if (!r.ok || !d.data) { const e = new Error((d.errors && d.errors[0] && d.errors[0].message) || 'buffer ' + r.status); e.code = 'buffer'; throw e; } return d.data;
+}
+const bufErr = e => String(e && e.message || '').slice(0, 300);
+async function cuentas(env) {
+  const orgs = (await buf(env, '{ account { organizations { id name } } }')).account.organizations || [], marks = await kget(env, BRAND_KEY, {}), out = [];
+  for (const o of orgs) for (const c of (await buf(env, `{ channels(input: { organizationId: ${JSON.stringify(o.id)} }) { id name displayName service avatar isDisconnected isLocked } }`)).channels || []) {
+    const n = `${c.name || ''} ${c.displayName || ''}`.toLowerCase(), brand = marks[c.id] || (/vincentoro/.test(n) ? 'vincentoro' : /expediente/.test(n) ? 'expediente' : /hanif|hawlader/.test(n) ? 'hanif' : 'vincentoro');
+    if (NET[c.service]) out.push({ id: c.id, org: o.id, service: c.service, name: c.name || c.displayName || '', avatar: /^https:\/\//.test(c.avatar || '') ? c.avatar : '', brand, off: !!(c.isDisconnected || c.isLocked) });
+  }
+  return out;
+}
+/** lo que cada red pide además del texto */
+function netMeta(c, it, asset, story) {
+  const video = asset && asset.kind === 'video';
+  if (c.service === 'instagram') return { instagram: { type: story ? 'story' : video ? 'reel' : 'post', shouldShareToFeed: !story } };
+  if (c.service === 'facebook') return { facebook: { type: story ? 'story' : video && asset.tall ? 'reel' : 'post' } };
+  if (c.service === 'youtube') return { youtube: { title: it.title, categoryId: c.brand === 'vincentoro' ? '26' : c.brand === 'expediente' ? '24' : '22', privacy: 'public', madeForKids: false, type: asset.tall && asset.seconds <= 180 ? 'short' : 'regularVideo' } };
+  if (c.service === 'tiktok') return { tiktok: { ...(video ? {} : { title: it.title.slice(0, 90) }), ...(c.brand === 'vincentoro' ? { isBrandOrganic: true } : {}) } };
+}
+async function redesTodas(req, env, path, say, url) {
+  const step = path.slice(7), ready = !!env.BUFFER_KEY; if (step === 'cuentas' && !ready) return say({ ready, channels: [] });
+  const day = new Date().toISOString().slice(0, 10), q = k => url.searchParams.get(k) || '';
+  if (step === 'escribir') {
+    const d = await req.json().catch(() => ({})), brand = BRANDS.includes(d.brand) ? d.brand : 'vincentoro', idea = String(d.idea || '').trim().slice(0, 1500); if (idea.length < 3) return say({ error: 'idea' }, 400);
+    if (!await under(env, 'rl:redes:ia:' + day, 60, 172800)) return say({ error: 'rate' }, 429); const lang = { es: 'español de España', en: 'inglés', bn: 'bengalí (escritura bengalí)' }[d.lang] || 'español de España', nets = (Array.isArray(d.nets) ? d.nets : []).filter(n => NET[n]).join(', ') || 'instagram';
+    try {
+      const t = await claude(env, `Escribes una publicación para redes sociales (${nets}) de: ${ABOUT[brand]}\n\nDe qué va, dicho por su dueño (puede venir en bengalí; es la única información que tienes, no inventes datos, precios ni fechas):\n"""${idea}"""\n\nEscribe en ${lang}. Devuelve SOLO un objeto JSON con estas claves: "title" (título para YouTube, máximo 70 caracteres, con la palabra que la gente buscaría al principio), "text" (descripción de 2 a 5 frases cortas; la primera engancha por sí sola; sin hashtags), "tags" (lista de 8 hashtags sin almohadilla, del más concreto al más general, sin espacios, sin inventar marcas).`, 900);
+      const m = t.match(/\{[\s\S]*\}/), j = m ? JSON.parse(m[0]) : {}; const text = String(j.text || '').replace(/(^|\s)#[^\s#]+/g, '$1').trim().slice(0, 2000); if (!text) throw new Error('sin texto');
+      return say({ title: String(j.title || '').trim().slice(0, 95), text, tags: [...new Set((Array.isArray(j.tags) ? j.tags : []).map(x => String(x).replace(/[^\p{L}\p{M}\p{N}_]/gu, '').slice(0, 40)).filter(Boolean))].slice(0, 10) });
+    } catch (e) { return say({ error: 'ia', detail: bufErr(e) }, 502); }
+  }
+  if (!ready) return say({ error: 'claves' }, 409);
+  try {
+    if (step === 'cuentas') return say({ ready, channels: await cuentas(env) });
+    if (step === 'marca') { const d = await req.json().catch(() => ({})); if (!BUF_ID.test(d.id || '') || !BRANDS.includes(d.brand)) return say({ error: 'marca' }, 400); await kput(env, BRAND_KEY, { ...await kget(env, BRAND_KEY, {}), [d.id]: d.brand }); return say({ ok: true }); }
+    // el archivo pasa de largo, sin guardarse aquí; los vídeos grandes llegan en trozos (Cloudflare admite 100 MB por petición)
+    if (step === 'subir' || step === 'trozo') {
+      const auth = { authorization: 'Bearer ' + env.BUFFER_KEY, 'tus-resumable': '1.0.0' }, size = Number(req.headers.get('content-length')) || 0; let r;
+      if (step === 'subir') {
+        const org = q('org'), name = q('nombre').replace(/[^\w.-]/g, '').slice(-80) || 'archivo.jpg', total = Number(q('total')) || size, parts = total > 9e7; if (!BUF_ID.test(org) || !(total > 0) || total > 9e8 || !/\.(jpe?g|png|webp|mp4|mov|m4v)$/i.test(name)) return say({ error: 'archivo' }, 400);
+        r = await fetch(BUF_UP, { method: 'POST', headers: { ...auth, ...(parts ? {} : { 'content-type': 'application/offset+octet-stream' }), 'upload-length': String(total), 'upload-metadata': `filename ${btoa(name)},organizationId ${btoa(org)}` }, ...(parts ? {} : { body: req.body, duplex: 'half' }) });
+        if (parts && r.ok) { const to = new URL(r.headers.get('location') || '', BUF_UP).href; if (!to.startsWith('https://uploads.buffer.com/')) return say({ error: 'buffer' }, 502); const up = rid(16); await kput(env, 'redes:sube:' + up, { to }, { expirationTtl: 7200 }); return say({ up }); }
+      } else {
+        const u = /^[\w-]{16,}$/.test(q('up')) && await kget(env, 'redes:sube:' + q('up')), at = Number(q('at')); if (!u || !(at >= 0)) return say({ error: 'archivo' }, 400);
+        r = await fetch(u.to, { method: 'PATCH', headers: { ...auth, 'content-type': 'application/offset+octet-stream', 'upload-offset': String(at) }, body: req.body, duplex: 'half' }); if (r.status === 204) return say({ more: true });
+      }
+      const d = await r.json().catch(() => ({})); if (r.status === 401 || r.status === 403) return say({ error: 'clave' }, 409); if (!r.ok || !d.id) return say({ error: 'archivo', detail: String(d.message || d.error || r.status).slice(0, 200) }, 502); return say({ id: d.id });
+    }
+    if (step === 'lista') {
+      const orgs = [...new Set((await cuentas(env)).map(c => c.org))], out = [];
+      for (const o of orgs) for (const [st, dir] of [['scheduled, sending, error', 'asc'], ['sent', 'desc']]) out.push(...((await buf(env, `{ posts(first: 20, input: { organizationId: ${JSON.stringify(o)}, filter: { status: [${st}] }, sort: [{ field: dueAt, direction: ${dir} }] }) { edges { node { id text status dueAt sentAt channelId channelService externalLink error { message } } } } }`)).posts.edges || []).map(e => e.node));
+      return say({ posts: out.map(p => ({ id: p.id, text: String(p.text || '').slice(0, 160), status: p.status, at: p.sentAt || p.dueAt || '', channel: p.channelId, service: p.channelService, link: /^https:\/\//.test(p.externalLink || '') ? p.externalLink : '', error: p.error ? String(p.error.message).slice(0, 240) : '' })) });
+    }
+    if (step === 'anular') { const d = await req.json().catch(() => ({})); if (!BUF_ID.test(d.id || '')) return say({ error: 'id' }, 400); const r = (await buf(env, 'mutation($i: DeletePostInput!) { deletePost(input: $i) { ... on DeletePostSuccess { id } ... on VoidMutationError { message } } }', { i: { id: d.id } })).deletePost; return r && r.id ? say({ ok: true }) : say({ error: 'buffer', detail: r && r.message }, 502); }
+    if (step === 'enviar') {
+      const d = await req.json().catch(() => ({})), once = 'redes:todas:' + String(d.once || '').replace(/[^\w-]/g, '').slice(0, 60), items = (Array.isArray(d.items) ? d.items : []).slice(0, 20), a = d.asset && BUF_ID.test(d.asset.id || '') ? { id: d.asset.id, kind: d.asset.kind === 'video' ? 'video' : 'image', tall: !!d.asset.tall, seconds: Number(d.asset.seconds) || 0 } : null;
+      const at = d.at ? new Date(d.at) : null; if (once.length < 28 || !items.length) return say({ error: 'once' }, 400); if (at && !(at.getTime() > Date.now() + 6e4 && at.getTime() < Date.now() + 366 * 864e5)) return say({ error: 'hora' }, 400);
+      if (!await under(env, 'rl:redes:todas:' + day, 60, 172800)) return say({ error: 'rate' }, 429); const all = await cuentas(env), done = await kget(env, once, {}), keep = () => kput(env, once, done, { expirationTtl: 172800 });
+      for (const it of items) {
+        const c = all.find(x => x.id === it.channel), prev = done[it.channel]; if (!c || (prev && (prev.ok || prev.doubt))) continue; // lo que ya salió no sale dos veces
+        const net = NET[c.service], clean = { text: String(it.text || '').trim().slice(0, net.max), title: String(it.title || '').trim().slice(0, 100) };
+        if ((net.media && !a) || (net.video && a.kind !== 'video')) { done[c.id] = { error: net.video ? 'video' : 'imagen' }; continue; } if (c.service === 'youtube' && !clean.title) { done[c.id] = { error: 'titulo' }; continue; }
+        done[c.id] = { doubt: true }; await keep(); // si la respuesta se pierde, no se repite a ciegas
+        try {
+          const meta = netMeta(c, clean, a, d.story === true && a), r = (await buf(env, 'mutation($i: CreatePostInput!) { createPost(input: $i) { ... on PostActionSuccess { post { id } } ... on MutationError { message } } }', { i: { text: clean.text, channelId: c.id, schedulingType: 'automatic', mode: at ? 'customScheduled' : 'shareNow', ...(at ? { dueAt: at.toISOString() } : {}), assets: a ? [{ [a.kind]: { id: a.id } }] : [], ...(meta ? { metadata: meta } : {}) } })).createPost;
+          done[c.id] = r && r.post ? { ok: true, id: r.post.id } : { error: 'red', detail: String(r && r.message || '').slice(0, 300) };
+        } catch (e) { if (e.code) done[c.id] = { error: e.code, detail: bufErr(e) }; if (e.code === 'clave') { await keep(); throw e; } }
+      }
+      await keep(); return say({ results: done });
+    }
+    return say({ error: 'paso' }, 404);
+  } catch (e) { return say({ error: e.code || 'buffer', detail: bufErr(e) }, e.code === 'clave' ? 409 : e.code === 'rate' ? 429 : 502); }
+}
 async function redes(req, env, origin, path) {
   const o = req.headers.get('origin') || '', ok = ERP_ORIGINS.some(r => r.test(o)), cors = ok ? { 'access-control-allow-origin': o, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization, x-santoro-sello', 'access-control-max-age': '86400', vary: 'origin' } : {};
   if (req.method === 'OPTIONS') return new Response(null, { status: ok ? 204 : 403, headers: cors }); if (!ok || req.method !== 'POST') return json({ error: 'origin' }, 403, cors);
   const user = await erpUser(env, (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''), req.headers.get('x-santoro-sello')); if (!user) return json({ error: 'login' }, 401, cors);
   const say = (d, s = 200) => json(d, s, cors), ready = !!(env.IG_APP_ID && env.IG_APP_SECRET), c = await kget(env, IG_KEY), on = !!(c && c.token && c.until > Date.now());
+  if (/^\/redes\/(cuentas|marca|escribir|subir|trozo|enviar|lista|anular)$/.test(path)) return redesTodas(req, env, path, say, new URL(req.url));
   if (path === '/redes/estado') return say({ ready, on, name: on ? c.name : '', until: on ? c.until : 0, vuelta: origin + '/redes/vuelta' });
   if (path === '/redes/quitar') { await env.DB.delete(IG_KEY); return say({ ok: true }); }
   if (path === '/redes/conectar') {
