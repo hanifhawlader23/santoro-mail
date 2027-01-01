@@ -61,7 +61,7 @@ struct Sidebar: View {
             HStack(spacing: 12) {
                 SantoroAvatar(size: 46)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("SANTORO").font(Brand.f(15, .medium)).tracking(4).foregroundStyle(Brand.at)
+                    Text("VINCENTORO").font(Brand.f(15, .medium)).tracking(4).foregroundStyle(Brand.at)
                     Text("Hanif Hawlader · Mail").font(Brand.f(11)).foregroundStyle(Brand.fg3)
                 }
             }
@@ -103,7 +103,7 @@ struct Sidebar: View {
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .background(Brand.bg)
-        .navigationTitle("Santoro")
+        .navigationTitle("Vincentoro")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

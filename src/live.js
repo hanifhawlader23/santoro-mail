@@ -1,9 +1,9 @@
-/* ===== Santoro Mail · modo real (conectado a Microsoft 365 a través del servidor) ===== */
+/* ===== Vincentoro Mail · modo real (conectado a Microsoft 365 a través del servidor) ===== */
 (function(){
 const ME={email:'',name:'',ai:false};
 let prefs={};let loaded=false;let lastOpens={};
-Object.assign(T.es,{ai_off:'Para usar la IA añade ANTHROPIC_API_KEY en Cloudflare (Settings → Variables and Secrets).',login_t:'Tu correo, con estilo Santoro.',login_b:'Entrar con Microsoft',loading:'Cargando tu correo…',logout:'Cerrar sesión',live_ok:'Conectado',err:'No se pudo completar',alias_err:'Microsoft no deja enviar desde este alias. Activa «Turn on sending from aliases» en Exchange admin center o envía desde contacto@.',new_mail:'correo nuevo',brand_sent:'Te he enviado una prueba a tu bandeja'});
-Object.assign(T.bn,{ai_off:'AI চালাতে Cloudflare-এ ANTHROPIC_API_KEY যোগ করো (Settings → Variables and Secrets)।',login_t:'তোমার মেইল, Santoro স্টাইলে।',login_b:'Microsoft দিয়ে লগইন',loading:'মেইল আনছে…',logout:'লগআউট',live_ok:'কানেক্টেড',err:'করা গেল না',alias_err:'Microsoft এই এলিয়াস থেকে পাঠাতে দিচ্ছে না। Exchange admin center-এ «Turn on sending from aliases» চালু করো, অথবা contacto@ থেকে পাঠাও।',new_mail:'নতুন মেইল',brand_sent:'তোমার ইনবক্সে একটা টেস্ট পাঠিয়েছি'});
+Object.assign(T.es,{ai_off:'Para usar la IA añade ANTHROPIC_API_KEY en Cloudflare (Settings → Variables and Secrets).',login_t:'Tu correo, con estilo Vincentoro.',login_b:'Entrar con Microsoft',loading:'Cargando tu correo…',logout:'Cerrar sesión',live_ok:'Conectado',err:'No se pudo completar',alias_err:'Microsoft no deja enviar desde este alias. Activa «Turn on sending from aliases» en Exchange admin center o envía desde contacto@.',new_mail:'correo nuevo',brand_sent:'Te he enviado una prueba a tu bandeja',z_need:'Pega el Client ID y el Client Secret',z_off_q:'¿Desconectar Vincentoro (Zoho)? El correo sigue en Zoho.',z_off_ok:'Vincentoro desconectado',z_ok:'Vincentoro conectado ✓ Ya ves su correo y sus alias'});
+Object.assign(T.bn,{ai_off:'AI চালাতে Cloudflare-এ ANTHROPIC_API_KEY যোগ করো (Settings → Variables and Secrets)।',login_t:'তোমার মেইল, Vincentoro স্টাইলে।',login_b:'Microsoft দিয়ে লগইন',loading:'মেইল আনছে…',logout:'লগআউট',live_ok:'কানেক্টেড',err:'করা গেল না',alias_err:'Microsoft এই এলিয়াস থেকে পাঠাতে দিচ্ছে না। Exchange admin center-এ «Turn on sending from aliases» চালু করো, অথবা contacto@ থেকে পাঠাও।',new_mail:'নতুন মেইল',brand_sent:'তোমার ইনবক্সে একটা টেস্ট পাঠিয়েছি',z_need:'Client ID আর Client Secret দুটোই পেস্ট করো',z_off_q:'Vincentoro (Zoho) ডিসকানেক্ট করবে? মেইল Zoho-তেই থাকবে।',z_off_ok:'Vincentoro ডিসকানেক্ট হয়েছে',z_ok:'Vincentoro কানেক্ট হয়েছে ✓ এখন এর মেইল আর এলিয়াস দেখা যাচ্ছে'});
 
 async function A(path,opt={}){
   const r=await fetch('/api'+path,{method:opt.method||'GET',headers:{'content-type':'application/json'},credentials:'same-origin',body:opt.body?JSON.stringify(opt.body):undefined});
@@ -20,7 +20,7 @@ function showLogin(){
   el=document.createElement('div');el.id='login';
   el.style.cssText='position:fixed;inset:0;z-index:200;background:var(--acc);color:var(--on);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:30px;text-align:center';
   el.innerHTML=`<svg viewBox="0 0 900 843" style="width:110px;height:103px;color:var(--on)"><use href="#rider"/></svg>
-   <div style="letter-spacing:.42em;font-size:15px">SANTORO</div><div style="font-size:11px;letter-spacing:.2em;opacity:.7">MAIL</div>
+   <div style="letter-spacing:.42em;font-size:15px">VINCENTORO</div><div style="font-size:11px;letter-spacing:.2em;opacity:.7">MAIL</div>
    <div style="font-size:14px;opacity:.85;margin-top:10px">${t('login_t')}</div>
    <a href="/auth/login" style="margin-top:14px;background:var(--on);color:var(--acc);text-decoration:none;border-radius:8px;padding:13px 26px;font-size:14px;letter-spacing:.06em;display:inline-flex;gap:10px;align-items:center">
     <svg viewBox="0 0 21 21" width="16" height="16"><rect x="1" y="1" width="9" height="9" fill="#5B1A2C"/><rect x="11" y="1" width="9" height="9" fill="#5B1A2C" opacity=".75"/><rect x="1" y="11" width="9" height="9" fill="#5B1A2C" opacity=".75"/><rect x="11" y="11" width="9" height="9" fill="#5B1A2C" opacity=".5"/></svg>${t('login_b')}</a>`;
@@ -38,7 +38,7 @@ function detectAliases(raw){const found=new Set();
   raw.forEach(x=>[...(x.to||[]),...(x.cc||[])].forEach(a=>{a=lc(a);if(a.endsWith('@'+DOM))found.add(a)}));
   let added=0;found.forEach(e=>{const a=ALIASES.find(z=>z.email===e);if(a){if(!a.main&&!a.seen){a.seen=true;added++}}else{ALIASES.push({email:e,id:'santoro',seen:true,lbl:e.split('@')[0].replace(/^./,c=>c.toUpperCase()),desc:''});added++}});
   return added}
-/* Mac app bridge (Santoro Mail.app): native notifications + Dock badge */
+/* Mac app bridge (Vincentoro Mail.app): native notifications + Dock badge */
 const NATIVE=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.santoro;
 const nativeMsg=m=>{try{NATIVE&&NATIVE.postMessage(m)}catch(e){}};
 const CATN={prov:'Proveedores',cli:'Clientes',ped:'Pedidos',col:'Colaboraciones'};
@@ -68,7 +68,7 @@ const lc=s=>String(s||'').toLowerCase();
 
 /* ---------- prefs ---------- */
 let saveT=null;
-function collectPrefs(){return {templates,sigs,favs,rules,aliases:ALIASES,pins:mails.filter(m=>m.pin).map(m=>m.id).concat((prefs.pins||[]).filter(id=>!mails.find(m=>m.id===id))),snz:Object.fromEntries(mails.filter(m=>m.snz).map(m=>[m.id,m.snz])),theme:S.theme,lang:LANG,av:AVV,cbook}}
+function collectPrefs(){return {zdef:prefs.zdef,templates,sigs,favs,rules,aliases:ALIASES,pins:mails.filter(m=>m.pin).map(m=>m.id).concat((prefs.pins||[]).filter(id=>!mails.find(m=>m.id===id))),snz:Object.fromEntries(mails.filter(m=>m.snz).map(m=>[m.id,m.snz])),theme:S.theme,lang:LANG,av:AVV,cbook}}
 function savePrefs(){clearTimeout(saveT);saveT=setTimeout(()=>{sigRowsAll();prefs=collectPrefs();A('/prefs',{method:'PUT',body:prefs}).catch(fail)},700)}
 /* filas de la firma (correo, web, ciudad) dibujadas en El Messiri y guardadas como imagen: así se ven igual en cualquier correo */
 let rowsBusy=false,rowsT;
@@ -93,8 +93,12 @@ hook=function(kind,x){
   if(kind==='prefs')return savePrefs();
   if(kind==='avatar'){const k=x.k;(x.data?A('/avatar/'+k,{method:'PUT',body:{data:x.data}}):A('/avatar/'+k,{method:'DELETE'})).then(r=>{if(x.data)AVV[k]=r.v;else delete AVV[k];savePrefs();toast(x.data?t('av_ok'):t('av_rm'),{wine:true});renderAll()}).catch(fail);return}
   if(kind==='readall'){(async()=>{for(let i=0;i<x.length;i+=6)await Promise.all(x.slice(i,i+6).map(m=>A('/message/'+encodeURIComponent(m.id),{method:'PATCH',body:{read:true}}).catch(()=>{})))})();return}
-  if(kind==='alcheck'){A('/me').then(me=>{window.MS_ALIASES=[ME.email,...(me.aliases||[])];(me.aliases||[]).filter(e=>e.endsWith('@'+DOM)&&!ALIASES.find(x=>x.email===e)).forEach(e=>ALIASES.push({email:e,id:'santoro',lbl:e.split('@')[0].replace(/^./,c=>c.toUpperCase()),desc:''}));
+  if(kind==='alcheck'){A('/me').then(me=>{window.ZOHO=me.zoho||null;window.MS_ALIASES=[ME.email,...(me.aliases||[])];(me.aliases||[]).filter(e=>(e.endsWith('@'+DOM)||((me.zoho&&me.zoho.aliases)||[]).includes(e))&&!ALIASES.find(x=>x.email===e)).forEach(e=>ALIASES.push({email:e,id:'santoro',lbl:e.split('@')[0].replace(/^./,c=>c.toUpperCase()),desc:''}));
     ALIASES=ALIASES.filter(a=>a.main||a.manual||a.seen||window.MS_ALIASES.includes(a.email));savePrefs();toast(t('al_checked')+` · ${ALIASES.length}`,{wine:true});renderAll()}).catch(fail);return}
+  if(kind==='zohosave'){const cid=($('#zCid')||{}).value||'',secret=($('#zSec')||{}).value||'',dc=($('#zDc')||{}).value||'eu';
+    if(!cid.trim()||!secret.trim())return toast(t('z_need'));
+    A('/zoho/config',{method:'POST',body:{cid,secret,dc}}).then(r=>{location.href=r.url}).catch(fail);return}
+  if(kind==='zohooff'){if(!confirm(t('z_off_q')))return;A('/zoho',{method:'DELETE'}).then(()=>{ME.zoho=null;window.ZOHO=null;toast(t('z_off_ok'),{wine:true});renderAll()}).catch(fail);return}
   if(kind==='open'){if(x.unread)A('/message/'+encodeURIComponent(x.id),{method:'PATCH',body:{read:true}}).catch(fail);return}
   if(kind==='unread')return A('/message/'+encodeURIComponent(x.id),{method:'PATCH',body:{read:false}}).catch(fail);
   if(kind==='star')return A('/message/'+encodeURIComponent(x.id),{method:'PATCH',body:{star:x.star}}).catch(fail);
@@ -160,7 +164,7 @@ async function poll(){
     for(const r of trk){const n=r.opens.filter(o=>!o.auto).length,prev=lastOpens[r.id];
       if(prev!=null&&n>prev)nativeMsg({type:'notify',title:t('demo_open')+' 👁',body:r.to.n+' · '+r.sub});if(prev!=null&&n>prev&&S.notif)toast(`${esc(r.to.n)} ${t('demo_open')} · ${esc(r.sub)}`,{wine:true,ms:6000});lastOpens[r.id]=n;
       const s=sent.find(x=>x.tid===r.id);if(s)Object.assign(s,{opens:r.opens,clicks:r.clicks,replied:r.replied,wait:r.wait});else sent.unshift(mapTrk(r))}
-    const u=mails.filter(m=>m.folder==='inbox'&&m.unread).length;document.title=(u?`(${u}) `:'')+'Santoro Mail';nativeMsg({type:'badge',n:u});
+    const u=mails.filter(m=>m.folder==='inbox'&&m.unread).length;document.title=(u?`(${u}) `:'')+'Vincentoro Mail';nativeMsg({type:'badge',n:u});
     if(!document.querySelector('#scrim.on'))renderAll();
   }catch(e){}
 }
@@ -177,19 +181,22 @@ function liveError(msg){loadingScreen(false);let el=document.getElementById('liv
   mails=[];sent=[];drafts=[];scheduled=[];alog=[];favs=[];
   loadingScreen(true);
   try{
-    const me=await A('/me');Object.assign(ME,me);
+    const me=await A('/me');Object.assign(ME,me);window.ZOHO=me.zoho||null;
     prefs=await A('/prefs').catch(()=>({}));
-    if(prefs.templates)templates=prefs.templates;if(prefs.sigs){sigs=prefs.sigs;if(sigs.hanif&&/producci[oó]n y direcci[oó]n creativa/i.test(sigs.hanif.r||''))sigs.hanif.r='Fundador de Santoro';if(sigs.hanif&&/Cantabria/.test(sigs.hanif.c||''))sigs.hanif.c=''}if(prefs.rules)rules=prefs.rules;
+    if(prefs.templates)templates=prefs.templates;if(prefs.sigs){sigs=prefs.sigs;if(sigs.hanif&&/producci[oó]n y direcci[oó]n creativa/i.test(sigs.hanif.r||''))sigs.hanif.r='Fundador de Vincentoro';if(sigs.hanif&&/Cantabria/.test(sigs.hanif.c||''))sigs.hanif.c='';if(sigs.santoro&&me.zoho&&me.zoho.email&&/@hanifhawlader\.com$/.test(sigs.santoro.e||'')){sigs.santoro.e=me.zoho.email;if(sigs.santoro.rows)delete sigs.santoro.rows}if(sigs.hanif&&/Vincentoro/.test(sigs.hanif.r||''))sigs.hanif.r=sigs.hanif.r.replace(/Vincentoro/g,'Vincentoro')}if(prefs.rules)rules=prefs.rules;
     favs=prefs.favs||[];AVV=prefs.av||{};cbook=prefs.cbook||[];
     if(prefs.theme){S.theme=prefs.theme;applyTheme()}
     // aliases: SOLO los reales = Microsoft (lo que creaste en GoDaddy) + los que reciben correo + los que añadiste tú a mano
     DOM=ME.email.split('@')[1];
-    const ms=(me.aliases||[]).filter(a=>a.endsWith('@'+DOM));
+    const zal=(me.zoho&&me.zoho.aliases)||[];
+    const ms=(me.aliases||[]).filter(a=>a.endsWith('@'+DOM)||zal.includes(a));
     const saved=(prefs.aliases||[]).filter(a=>a&&a.email);
     const known=Object.fromEntries(saved.map(a=>[a.email,a]));
     const list=[ME.email,...ms,...saved.filter(a=>a.manual||a.seen).map(a=>a.email)];
     ALIASES=[...new Set(list)].map(e=>Object.assign({email:e,id:e===ME.email?'hanif':'santoro',lbl:e.split('@')[0].replace(/^./,c=>c.toUpperCase()),desc:''},known[e]||{}));
     ALIASES.forEach(a=>{if(a.email===ME.email){a.main=true;a.def=true;a.id='hanif'}});
+    // Vincentoro (Zoho) pasa a ser la dirección de la marca: la primera vez queda como remitente por defecto
+    if(me.zoho&&me.zoho.email&&!prefs.zdef){ALIASES.forEach(a=>{if(a.id==='santoro')a.def=false});const zm=ALIASES.find(a=>a.email===me.zoho.email);if(zm){zm.def=true;zm.id='santoro'}prefs.zdef=1;setTimeout(savePrefs,1500)}
     if(!ALIASES.some(a=>a.id==='santoro'&&a.def)){const s=ALIASES.find(a=>a.email.startsWith('santoro@'))||ALIASES.find(a=>a.id==='santoro');if(s)s.def=true}
     window.MS_ALIASES=[ME.email,...(me.aliases||[])];
     AI=me.ai?{}:null;
@@ -199,6 +206,7 @@ function liveError(msg){loadingScreen(false);let el=document.getElementById('liv
     if(!prefs.templates)savePrefs();
     sigRowsAll();
     loadingScreen(false);renderAll();
+    if(/zoho=ok/.test(location.search)){history.replaceState(null,'','/');toast(t('z_ok'),{wine:true,ms:5000})}
     if(LS.get('justUpdated',0)){LS.set('justUpdated',0);toast(t('upd')+' ✓',{wine:true})}
     if(!LS.get('swHelp',0)&&matchMedia('(max-width:860px)').matches){LS.set('swHelp',1);setTimeout(()=>toast(t('sw_help'),{ms:7000}),1500)}
     setInterval(poll,60000);

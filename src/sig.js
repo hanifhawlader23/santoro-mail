@@ -1,9 +1,9 @@
-/* ===== Santoro Mail · firmas (un solo diseño para la app web, la app nativa y el servidor) ===== */
+/* ===== Vincentoro Mail · firmas (un solo diseño para la app web, la app nativa y el servidor) ===== */
 const SIG_DEF = {
-  santoro: { st: 'anim', n: 'Hanif Hawlader', r: 'Fundador', e: 'santoro@hanifhawlader.com', w: 'hanifhawlader.com', c: 'Santander · España', l: 'Elegancia, hecha a mano.',
-    ph: '', ig: '', yt: '', tt: '', wa: '', li: '', cta: 'Descubre Santoro', cu: 'hanifhawlader.com',
+  santoro: { st: 'anim', n: 'Hanif Hawlader', r: 'Fundador', e: 'contacto@vincentoro.com', w: 'hanifhawlader.com', c: 'Cantabria · España', l: 'Elegancia, hecha a mano.',
+    ph: '', ig: '', yt: '', tt: '', wa: '', li: '', cta: 'Descubre Vincentoro', cu: 'hanifhawlader.com',
     legal: '' },
-  hanif: { st: 'anim', n: 'Hanif Hawlader', r: 'Fundador de Santoro', e: 'contacto@hanifhawlader.com', w: 'hanifhawlader.com', c: 'Cantabria · España', l: '',
+  hanif: { st: 'anim', n: 'Hanif Hawlader', r: 'Fundador de Vincentoro', e: 'contacto@hanifhawlader.com', w: 'hanifhawlader.com', c: 'Cantabria · España', l: '',
     ph: '', ig: '', yt: '', tt: '', wa: '', li: '', cta: '', cu: '',
     legal: '' }
 };
@@ -54,14 +54,14 @@ function sigMarkup(s0, k, img, av) {
     const textInfo = rows ? '' : `<div style="${FF};font-size:12px;line-height:1.6;color:${INK};padding-top:6px">${[s.e && link('mailto:' + s.e, E(s.e)), s.w && link(web, E(s.w))].filter(Boolean).join(' &nbsp;·&nbsp; ')}</div>`;
     const rsoc = SOCIALS.filter(([f]) => s[f]).map(([f, n, label]) => `<a href="${E(sgUrl(f, s[f]))}" style="text-decoration:none;display:inline-block;margin:0 5px 0 0"><img src="${img('r-' + n + '.png')}" width="24" height="24" alt="${label}" style="display:block;width:24px;height:24px;border:0;border-radius:6px"></a>`).join('');
     return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" width="300" style="border-collapse:collapse;width:300px;max-width:100%">
-<tr><td style="${cell}">${web ? `<a href="${E(web)}" style="text-decoration:none">` : ''}<img src="${img('head-' + k + '.gif')}" width="300" height="120" alt="${isS ? 'Santoro' : E(s.n)}" style="display:block;width:300px;max-width:100%;height:auto;border:0;border-radius:${rows ? '12px 12px 0 0' : '12px'}">${web ? '</a>' : ''}</td></tr>
+<tr><td style="${cell}">${web ? `<a href="${E(web)}" style="text-decoration:none">` : ''}<img src="${img('head-' + k + '.gif')}" width="300" height="120" alt="${isS ? 'Vincentoro' : E(s.n)}" style="display:block;width:300px;max-width:100%;height:auto;border:0;border-radius:${rows ? '12px 12px 0 0' : '12px'}">${web ? '</a>' : ''}</td></tr>
 ${info}
 </table>${textInfo}${rsoc ? `<div style="padding-top:8px">${rsoc}</div>` : ''}${s.legal ? `<div style="${FF};font-size:9px;line-height:1.4;color:#9a948e;padding-top:6px;max-width:300px">${E(s.legal)}</div>` : ''}`;
   }
   const pic = av ? `<img src="${E(av)}" width="76" height="76" alt="" style="display:block;width:76px;height:76px;border-radius:14px;object-fit:cover;border:0">`
     : `<img src="${img(isS ? 'av-santoro.gif' : 'av-hanif.gif')}" width="76" height="76" alt="" style="display:block;width:76px;height:76px;border-radius:14px;border:0">`;
   const head = isS
-    ? `<div style="font-size:17px;color:${INK}">${E(s.n)}</div><div style="font-size:10.5px;letter-spacing:3px;color:${W};margin:3px 0 8px">${E(s.r).toUpperCase()} · SANTORO</div>`
+    ? `<div style="font-size:17px;color:${INK}">${E(s.n)}</div><div style="font-size:10.5px;letter-spacing:3px;color:${W};margin:3px 0 8px">${E(s.r).toUpperCase()} · VINCENTORO</div>`
     : `<div style="font-size:16px;letter-spacing:3px;color:${INK}">${E(s.n).toUpperCase()}</div><div style="width:34px;height:1px;background:${W};margin:6px 0"></div><div style="font-size:12.5px;color:${MUT};margin-bottom:6px">${E(s.r)}</div>`;
 
   if (st === 'card') return wrap(
@@ -72,10 +72,10 @@ ${info}
       ${socRow ? `<div style="margin-top:12px">${socRow}</div>` : ''}</td></tr>`
     + (foot ? `<tr><td style="padding:0 4px">${foot}</td></tr>` : ''));
 
-  if (st === 'min') return `<div style="${FF};color:${INK};font-size:13px;line-height:1.55"><b style="font-weight:500">${E(s.n)}</b> <span style="color:${W}">—</span> ${E(s.r)}${isS ? ' · Santoro' : ''}<br><span style="font-size:12px;color:${MUT}">${E(s.e)}${s.w ? ' · ' + E(s.w) : ''}${s.ph ? ' · ' + E(s.ph) : ''}</span>${soc ? `<div style="margin-top:8px">${soc}</div>` : ''}${s.legal ? `<div style="font-size:10px;color:#9a948e;margin-top:8px">${E(s.legal)}</div>` : ''}</div>`;
+  if (st === 'min') return `<div style="${FF};color:${INK};font-size:13px;line-height:1.55"><b style="font-weight:500">${E(s.n)}</b> <span style="color:${W}">—</span> ${E(s.r)}${isS ? ' · Vincentoro' : ''}<br><span style="font-size:12px;color:${MUT}">${E(s.e)}${s.w ? ' · ' + E(s.w) : ''}${s.ph ? ' · ' + E(s.ph) : ''}</span>${soc ? `<div style="margin-top:8px">${soc}</div>` : ''}${s.legal ? `<div style="font-size:10px;color:#9a948e;margin-top:8px">${E(s.legal)}</div>` : ''}</div>`;
 
   // clásica
-  const mark = isS ? `<img src="${img('rider-wine.png')}" width="58" alt="Santoro" style="display:block;border:0">` : pic.replace(/76/g, '62');
+  const mark = isS ? `<img src="${img('rider-wine.png')}" width="58" alt="Vincentoro" style="display:block;border:0">` : pic.replace(/76/g, '62');
   return wrap(`<tr><td style="padding-right:18px;border-right:1px solid ${W};vertical-align:middle">${mark}</td><td style="padding-left:18px;vertical-align:middle">${head}${contactGrid}</td></tr>`
     + (socRow ? `<tr><td colspan="2" style="padding-top:12px">${socRow}</td></tr>` : '')
     + (foot ? `<tr><td colspan="2">${foot}</td></tr>` : ''));

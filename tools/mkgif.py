@@ -10,7 +10,9 @@ rider = Image.open('rider150.png').convert('RGBA')
 
 
 def font(w, s):
-    return ImageFont.truetype(F + f'EM{w}.ttf', s)
+    import os
+    if os.path.exists(F + f'EM{w}.ttf'): return ImageFont.truetype(F + f'EM{w}.ttf', s)
+    f = ImageFont.truetype(F + 'EMvar.ttf', s); f.set_variation_by_axes([w]); return f   # El Messiri variable (Google Fonts)
 
 
 def spaced(d, xy, txt, f, fill, sp):

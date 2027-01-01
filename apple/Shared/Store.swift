@@ -148,10 +148,11 @@ final class Store: ObservableObject {
         let dom = me.email.split(separator: "@").last.map(String.init) ?? "hanifhawlader.com"
         let saved = (prefs["aliases"] as? [[String: Any]]) ?? []
         var list: [String] = [me.email]
-        list += (me.aliases ?? []).filter { $0.hasSuffix("@" + dom) }
+        // Microsoft (hanifhawlader.com) + Vincentoro (Zoho, vincentoro.com): el servidor ya los junta en me.aliases
+        list += (me.aliases ?? []).filter { $0.hasSuffix("@" + dom) || $0.hasSuffix("@vincentoro.com") }
         var seen: Set<String> = []
         for f in ["inbox", "archive", "spam", "trash"] {
-            for m in mails[f] ?? [] { for a in m.to + (m.cc ?? []) where a.hasSuffix("@" + dom) { seen.insert(a) } }
+            for m in mails[f] ?? [] { for a in m.to + (m.cc ?? []) where a.hasSuffix("@" + dom) || a.hasSuffix("@vincentoro.com") { seen.insert(a) } }
         }
         list += seen.sorted()
         list += saved.filter { ($0["manual"] as? Bool) == true }.compactMap { $0["email"] as? String }
@@ -231,7 +232,9 @@ final class Store: ObservableObject {
             if let r = reply, let a = aliasFor(r) { return a.email }
             if let a = alias { return a }
             if let d = UserDefaults.standard.string(forKey: "set.defaultFrom"), aliases.contains(where: { $0.email == d }) { return d }
-            return aliases.first { $0.ident == "santoro" && !$0.main }?.email ?? me?.email ?? ""
+            return aliases.first { $0.email == "contacto@vincentoro.com" }?.email
+                ?? aliases.first { $0.email.hasSuffix("@vincentoro.com") }?.email
+                ?? aliases.first { $0.ident == "santoro" && !$0.main }?.email ?? me?.email ?? ""
         }()
         compose = Draft(from: from, to: to, subject: subject, body: body, replyTo: reply)
     }
@@ -391,7 +394,7 @@ extension Store {
 
 // MARK: AI prompts (same voice as the web app)
 enum AIPrompts {
-    static let brand = "Escribes para Hanif Hawlader, fundador de Santoro (marca de ropa de lujo de Santander, España). Estilo: elegante, breve, cálido, sin emojis, sin exageraciones."
+    static let brand = "Escribes para Hanif Hawlader, fundador de Vincentoro (marca de ropa de lujo de Santander, España). Estilo: elegante, breve, cálido, sin emojis, sin exageraciones."
     static let fmt = "Marca con **negrita** las palabras clave (fechas, horas, precios, cantidades, plazos, lo que hay que hacer) y con ==dobles iguales== lo más importante (máximo 2). No uses otro formato."
 
     static func strip(_ s: String) -> String { s.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "==", with: "") }

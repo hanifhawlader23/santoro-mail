@@ -64,7 +64,7 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.3), value: s.loggedIn)
         .preferredColorScheme(theme == "light" ? .light : theme == "dark" ? .dark : nil)
         .task { await s.start() }
-        .alert("Santoro Mail", isPresented: Binding(get: { s.message != nil }, set: { if !$0 { s.message = nil } })) {
+        .alert("Vincentoro Mail", isPresented: Binding(get: { s.message != nil }, set: { if !$0 { s.message = nil } })) {
             Button("OK") { s.message = nil }
         } message: { Text(s.message ?? "") }
     }
@@ -79,7 +79,7 @@ struct LoginView: View {
             VStack(spacing: 18) {
                 Spacer()
                 Image("RiderCream").resizable().scaledToFit().frame(width: 130)
-                Text("SANTORO").font(Brand.f(20, .medium)).tracking(9).foregroundStyle(Brand.cream)
+                Text("VINCENTORO").font(Brand.f(20, .medium)).tracking(9).foregroundStyle(Brand.cream)
                 Text("MAIL").font(Brand.f(12)).tracking(5).foregroundStyle(Brand.cream.opacity(0.7))
                 Text("Hanif Hawlader").font(Brand.f(14)).foregroundStyle(Brand.cream.opacity(0.8)).padding(.top, 6)
                 Spacer()

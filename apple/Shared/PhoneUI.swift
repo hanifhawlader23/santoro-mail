@@ -53,7 +53,7 @@ struct Splash: View {
             Brand.wine.ignoresSafeArea()
             VStack(spacing: 14) {
                 SwayLogo(size: 130)
-                Text("SANTORO").font(Brand.f(21, .medium)).tracking(9).foregroundStyle(Brand.cream).padding(.top, 8)
+                Text("VINCENTORO").font(Brand.f(21, .medium)).tracking(9).foregroundStyle(Brand.cream).padding(.top, 8)
                 Text("MAIL").font(Brand.f(11.5)).tracking(5).foregroundStyle(Brand.cream.opacity(0.6))
                 HStack(spacing: 8) {
                     ProgressView().tint(Brand.cream).controlSize(.small)
@@ -156,8 +156,8 @@ enum AppExpiry {
             let when = exp.addingTimeInterval(-days * 86400)
             guard when > Date() else { continue }
             let n = UNMutableNotificationContent()
-            n.title = "Santoro Mail caduca en \(Int(days)) día\(days == 1 ? "" : "s")"
-            n.body = "Abre Santoro Mail y pulsa «Renovar ahora» (Mac encendido, iPhone en su Wi-Fi o con cable)."
+            n.title = "Vincentoro Mail caduca en \(Int(days)) día\(days == 1 ? "" : "s")"
+            n.body = "Abre Vincentoro Mail y pulsa «Renovar ahora» (Mac encendido, iPhone en su Wi-Fi o con cable)."
             n.sound = .default
             let t = UNTimeIntervalNotificationTrigger(timeInterval: when.timeIntervalSinceNow, repeats: false)
             c.add(UNNotificationRequest(identifier: id, content: n, trigger: t))
@@ -342,7 +342,7 @@ struct SideMenu: View {
             HStack(spacing: 12) {
                 SantoroAvatar(size: 48)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("SANTORO").font(Brand.f(16, .medium)).tracking(5).foregroundStyle(Brand.at)
+                    Text("VINCENTORO").font(Brand.f(16, .medium)).tracking(5).foregroundStyle(Brand.at)
                     Text("Hanif Hawlader · Mail").font(Brand.f(11.5)).foregroundStyle(Brand.fg3)
                 }
                 Spacer()
