@@ -14,6 +14,7 @@ struct Alias: Identifiable, Hashable {
     var id: String { email }
     var local: String { String(email.split(separator: "@").first ?? "") }
     var mark: String { main ? "HH" : String(label.prefix(1)).uppercased() }
+    var acct: String { email.hasSuffix("@vincentoro.com") ? "z" : "ms" }
 }
 
 struct OutAtt: Identifiable, Hashable {
@@ -62,6 +63,8 @@ final class Store: ObservableObject {
     @Published var section: AppSection = .mail
     @Published var folder = "inbox"
     @Published var alias: String? = nil
+    @Published var acct: String? = nil            // "z" = Vincentoro (Zoho) · "ms" = Hanif Hawlader (Microsoft)
+    @Published var quick = "all"                  // botones de arriba: all · unread · star · love · z · ms
     @Published var loading = false
     @Published var message: String?
     @Published var compose: Draft?
@@ -182,18 +185,64 @@ final class Store: ObservableObject {
         return aliases.first { all.contains($0.email) } ?? aliases.first { $0.main }
     }
     func color(_ m: Mail) -> Color { aliasFor(m)?.color ?? Brand.wine }
+    /// a qué cuenta llegó (o desde cuál salió) un correo
+    func acctOf(_ m: Mail) -> String {
+        if m.acct == "zoho" { return "z" }
+        let all = m.to + (m.cc ?? []) + [m.from.e]
+        return all.contains { $0.hasSuffix("@vincentoro.com") } ? "z" : "ms"
+    }
+    static func acctName(_ a: String) -> String { a == "z" ? "Vincentoro" : "Hanif Hawlader" }
+    static func acctColor(_ a: String) -> Color { a == "z" ? Color(hex: "#B0475F") : Color(hex: "#8C8273") }
+    var loves: Set<String> { Set((prefs["loves"] as? [String]) ?? []) }
+    func isLoved(_ m: Mail) -> Bool { loves.contains(m.id) }
+    func toggleLove(_ m: Mail) async {
+        var l = (prefs["loves"] as? [String]) ?? []
+        if let i = l.firstIndex(of: m.id) { l.remove(at: i) } else { l.append(m.id) }
+        prefs["loves"] = l
+        var fav = box["star"] ?? []
+        if l.contains(m.id) { if !fav.contains(where: { $0.id == m.id }) { fav.insert(m, at: 0) } } else if !m.star { fav.removeAll { $0.id == m.id } }
+        box["star"] = fav
+        objectWillChange.send()
+        try? await API.shared.req("/prefs", method: "PUT", body: prefs)
+    }
+    func quickMatch(_ m: Mail, _ q: String) -> Bool {
+        switch q {
+        case "unread": return m.unread
+        case "star": return m.star
+        case "love": return isLoved(m)
+        case "z", "ms": return acctOf(m) == q
+        default: return true
+        }
+    }
     var current: [Mail] {
-        var l = box[folder] ?? []
+        let favQ = folder == "inbox" && alias == nil && acct == nil && (quick == "star" || quick == "love")
+        var l = box[favQ ? "star" : folder] ?? []
         if let a = alias { l = l.filter { ($0.to + ($0.cc ?? [])).contains(a) || $0.from.e == a } }
+        if let a = acct { l = l.filter { acctOf($0) == a } }
+        if folder == "inbox" && alias == nil && acct == nil { l = l.filter { quickMatch($0, quick) } }
         return l
+    }
+    func quickCount(_ q: String) -> Int {
+        let l = box["inbox"] ?? []
+        switch q {
+        case "star", "love": return (box["star"] ?? []).filter { quickMatch($0, q) }.count
+        case "z", "ms": return l.filter { $0.unread && acctOf($0) == q }.count
+        default: return l.filter { quickMatch($0, q) }.count
+        }
     }
     func unread(_ a: String? = nil) -> Int {
         (box["inbox"] ?? []).filter { $0.unread && (a == nil || ($0.to + ($0.cc ?? [])).contains(a!)) }.count
+    }
+    func unread(acct a: String) -> Int { (box["inbox"] ?? []).filter { $0.unread && acctOf($0) == a }.count }
+    /// abrir una carpeta (y opcionalmente solo una cuenta o un alias)
+    func open(_ f: String, acct a: String? = nil, alias al: String? = nil) {
+        section = .mail; folder = f; acct = al == nil ? a : nil; alias = al; quick = "all"
     }
     var title: String {
         if section == .track { return "Seguimiento" }
         if section == .settings { return "Ajustes" }
         if let a = alias { return a.split(separator: "@").first.map { "\($0)@" } ?? a }
+        if let a = acct { return (FOLDERS.first { $0.0 == folder }?.1 ?? "Correo") + " · " + Store.acctName(a) }
         return FOLDERS.first { $0.0 == folder }?.1 ?? "Correo"
     }
     func find(_ id: String) -> Mail? { for (_, l) in box { if let m = l.first(where: { $0.id == id }) { return m } }; return nil }

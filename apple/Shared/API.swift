@@ -31,6 +31,7 @@ struct Mail: Codable, Identifiable, Hashable {
     var star: Bool
     var att: Bool
     var pri: Bool?
+    var acct: String?
     var when: Date { ISO.parse(date) }
 }
 
