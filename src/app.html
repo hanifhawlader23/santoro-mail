@@ -33,7 +33,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 .acc{color:var(--at)}
 .sp{flex:1}
 
-#app{display:grid;grid-template-columns:236px 1fr;height:100%}
+#app{display:grid;grid-template-columns:262px 1fr;height:100%}
 .rail{border-right:1px solid var(--line);padding:22px 14px 18px;display:flex;flex-direction:column;gap:18px;overflow:auto}
 .brand{display:flex;align-items:center;gap:10px;padding:0 6px}
 .brand svg{width:30px;height:28px;color:var(--at)}
@@ -62,9 +62,9 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 .acb-h::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--acx)}
 .acb-av{width:34px;height:34px;border-radius:10px;flex:0 0 34px;display:grid;place-items:center;overflow:hidden;background:var(--acx);color:#fff;font-size:11px;letter-spacing:.08em}
 .acb-av img{width:100%;height:100%;object-fit:cover}.acb-av svg{width:22px;height:20px;color:#fff}
-.acb-t{min-width:0;flex:1}.acb-t b{display:block;font-size:11px;letter-spacing:.22em;font-weight:600;color:var(--fg)}
-.acb-t small{display:block;font-size:10.5px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
-.acb-bd{font-size:9px;letter-spacing:.1em;text-transform:uppercase;padding:2px 6px;border-radius:20px;border:1px solid var(--line2);color:var(--fg3)}
+.acb-t{min-width:0;flex:1}.acb-t b{display:block;white-space:nowrap;font-size:10.5px;letter-spacing:.18em;font-weight:600;color:var(--fg)}
+.acb-t small{display:block;font-size:10.5px;color:var(--fg2);word-break:break-all;margin-top:2px}
+.acb-bd{display:inline-block;margin-top:5px;font-style:normal;font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;padding:2px 7px;border-radius:20px;border:1px solid var(--line2);color:var(--fg3)}
 .acb-ch svg{width:12px;height:12px;color:var(--fg3);transition:transform .2s}
 .acb.closed .acb-ch svg{transform:rotate(-90deg)}.acb.closed .acb-b{display:none}.acb.closed .acb-h{border-bottom:0}
 .acb-b{padding:6px}.acb .nav button.on{background:var(--wash2);color:var(--at);box-shadow:inset 2px 0 0 var(--acx)}
@@ -970,11 +970,11 @@ function acctBlock(k){const z=k==='z',Z=window.ZOHO,ok=!z||!!(Z&&Z.email);
  const closed=(S.acClosed||{})[k];
  const act=f=>S.view==='mail'&&S.folder===f&&S.acct===k&&!S.alias?'on':'';
  return `<div class="acb ${z?'vz':'hh'} ${closed?'closed':''}">
-  <button class="acb-h" data-acfold="${k}"><span class="acb-av">${av}</span><span class="acb-t"><b>${z?'VINCENTORO':'HANIF HAWLADER'}</b><small>${esc(main)}</small></span><span class="acb-bd">${z?'Zoho':'Microsoft'}</span><span class="acb-ch">${ic('down')}</span></button>
+  <button class="acb-h" data-acfold="${k}"><span class="acb-av">${av}</span><span class="acb-t"><b>${z?'VINCENTORO':'HANIF HAWLADER'}</b><small>${esc(main)}</small><em class="acb-bd">${z?'Zoho Mail':'Microsoft 365'}</em></span><span class="acb-ch">${ic('down')}</span></button>
   ${ok?`<div class="nav acb-b">
    <button class="${act('inbox')}" data-acct="${k}" data-afolder="inbox">${ic('inbox')} ${t('fo_inbox')}<span class="n">${un||''}</span></button>
    <button class="${act('sent')}" data-acct="${k}" data-afolder="sent">${ic('send')} ${t('fo_sent')}</button>
-   ${als.length?`<span class="acb-cap">${t('aliases')} · ${als.length}</span>${als.map(a=>`<button class="al ${S.alias===a.email?'on':''}" data-alias="${a.email}"><span class="amk" ${acStyle(a.email)}>${esc(aMark(a))}</span><span class="ale">${esc(a.email.split('@')[0])}<i>@${esc(a.email.split('@')[1])}</i></span><span class="n">${mails.filter(m=>m.folder==='inbox'&&m.unread&&m.to===a.email).length||''}</span></button>`).join('')}`:''}
+   ${als.length?`<span class="acb-cap">${t('aliases')} · ${als.length}</span>${als.map(a=>`<button class="al ${S.alias===a.email?'on':''}" data-alias="${a.email}"><span class="amk" ${acStyle(a.email)}>${esc(aMark(a))}</span><span class="ale">${esc(a.email.split('@')[0])}<i>@</i></span><span class="n">${mails.filter(m=>m.folder==='inbox'&&m.unread&&m.to===a.email).length||''}</span></button>`).join('')}`:''}
    ${z?'':`<button class="acc" data-act="addalias">${ic('pen')} ${t('add_alias')}</button>`}</div>`
   :`<div class="acb-b acb-off"><p>${t('z_not')}</p><button class="btn pri" data-go="set">${t('z_connect')}</button></div>`}</div>`}
 function renderRail(){
