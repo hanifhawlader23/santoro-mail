@@ -2,8 +2,8 @@
 (function(){
 const ME={email:'',name:'',ai:false};
 let prefs={};let loaded=false;let lastOpens={};
-Object.assign(T.es,{ai_off:'Para usar la IA añade ANTHROPIC_API_KEY en Cloudflare (Settings → Variables and Secrets).',login_t:'Tu correo, con estilo Vincentoro.',login_b:'Entrar con Microsoft',loading:'Cargando tu correo…',logout:'Cerrar sesión',live_ok:'Conectado',err:'No se pudo completar',alias_err:'Microsoft no deja enviar desde este alias. Activa «Turn on sending from aliases» en Exchange admin center o envía desde contacto@.',new_mail:'correo nuevo',brand_sent:'Te he enviado una prueba a tu bandeja'});
-Object.assign(T.bn,{ai_off:'AI চালাতে Cloudflare-এ ANTHROPIC_API_KEY যোগ করো (Settings → Variables and Secrets)।',login_t:'তোমার মেইল, Vincentoro স্টাইলে।',login_b:'Microsoft দিয়ে লগইন',loading:'মেইল আনছে…',logout:'লগআউট',live_ok:'কানেক্টেড',err:'করা গেল না',alias_err:'Microsoft এই এলিয়াস থেকে পাঠাতে দিচ্ছে না। Exchange admin center-এ «Turn on sending from aliases» চালু করো, অথবা contacto@ থেকে পাঠাও।',new_mail:'নতুন মেইল',brand_sent:'তোমার ইনবক্সে একটা টেস্ট পাঠিয়েছি'});
+Object.assign(T.es,{ai_off:'Para usar la IA añade ANTHROPIC_API_KEY en Cloudflare (Settings → Variables and Secrets).',login_t:'Tu correo, con estilo Vincentoro.',login_b:'Entrar con Microsoft',loading:'Cargando tu correo…',logout:'Cerrar sesión',live_ok:'Conectado',err:'No se pudo completar',alias_err:'Microsoft no deja enviar desde este alias. Activa «Turn on sending from aliases» en Exchange admin center o envía desde contacto@.',new_mail:'correo nuevo',brand_sent:'Te he enviado una prueba a tu bandeja',z_need:'Pega el Client ID y el Client Secret',z_off_q:'¿Desconectar Vincentoro (Zoho)? El correo sigue en Zoho.',z_off_ok:'Vincentoro desconectado',z_ok:'Vincentoro conectado ✓ Ya ves su correo y sus alias'});
+Object.assign(T.bn,{ai_off:'AI চালাতে Cloudflare-এ ANTHROPIC_API_KEY যোগ করো (Settings → Variables and Secrets)।',login_t:'তোমার মেইল, Vincentoro স্টাইলে।',login_b:'Microsoft দিয়ে লগইন',loading:'মেইল আনছে…',logout:'লগআউট',live_ok:'কানেক্টেড',err:'করা গেল না',alias_err:'Microsoft এই এলিয়াস থেকে পাঠাতে দিচ্ছে না। Exchange admin center-এ «Turn on sending from aliases» চালু করো, অথবা contacto@ থেকে পাঠাও।',new_mail:'নতুন মেইল',brand_sent:'তোমার ইনবক্সে একটা টেস্ট পাঠিয়েছি',z_need:'Client ID আর Client Secret দুটোই পেস্ট করো',z_off_q:'Vincentoro (Zoho) ডিসকানেক্ট করবে? মেইল Zoho-তেই থাকবে।',z_off_ok:'Vincentoro ডিসকানেক্ট হয়েছে',z_ok:'Vincentoro কানেক্ট হয়েছে ✓ এখন এর মেইল আর এলিয়াস দেখা যাচ্ছে'});
 
 async function A(path,opt={}){
   const r=await fetch('/api'+path,{method:opt.method||'GET',headers:{'content-type':'application/json'},credentials:'same-origin',body:opt.body?JSON.stringify(opt.body):undefined});
@@ -13,6 +13,44 @@ async function A(path,opt={}){
   return d;
 }
 const fail=e=>{if(e.message!=='login')toast(`${t('err')}: ${esc(e.message)}`,{ms:6000})};
+
+
+/* ---------- visor de adjuntos dentro de la app (PDF con pdf.js, fotos, resto: descargar/compartir) ---------- */
+let PDFJS=null;
+function loadPdfJs(){if(PDFJS)return PDFJS;PDFJS=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';sc.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';ok(window.pdfjsLib)};sc.onerror=()=>{PDFJS=null;ko(new Error('pdf.js'))};document.head.appendChild(sc)});return PDFJS}
+const extOf=n=>((n||'').split('.').pop()||'').toLowerCase();
+async function openAtt(url,name){
+  document.querySelectorAll('.attv').forEach(x=>x.remove());
+  const ov=document.createElement('div');ov.className='attv';
+  ov.innerHTML=`<div class="attv-top"><span class="attv-ic">${ic('file')}</span><b title="${esc(name)}">${esc(name)}</b><span class="sp"></span><button class="btn" data-attdl>${ic('dl')}<span class="lbl"> ${t('att_dl')}</span></button><button class="btn" data-attsh>${ic('fwd')}<span class="lbl"> ${t('att_share')}</span></button><button class="btn" data-attx>${ic('x')}</button></div><div class="attv-body"><div class="attv-msg">${t('att_loading')}</div></div>`;
+  document.body.appendChild(ov);requestAnimationFrame(()=>ov.classList.add('on'));
+  const body=ov.querySelector('.attv-body');let blob=null,objUrl=null;
+  const close=()=>{ov.classList.remove('on');setTimeout(()=>{ov.remove();if(objUrl)URL.revokeObjectURL(objUrl)},200);document.removeEventListener('keydown',esck)};
+  const esck=e=>{if(e.key==='Escape')close()};document.addEventListener('keydown',esck);
+  ov.querySelector('[data-attx]').onclick=close;
+  ov.querySelector('[data-attdl]').onclick=()=>{if(!objUrl)return;const a=document.createElement('a');a.href=objUrl;a.download=name;document.body.appendChild(a);a.click();a.remove()};
+  ov.querySelector('[data-attsh]').onclick=async()=>{if(!blob)return;const f=new File([blob],name,{type:blob.type});try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:name});else window.open(objUrl,'_blank')}catch(e){}};
+  try{
+    const r=await fetch(url,{credentials:'same-origin'});if(r.status===401){close();showLogin();return}
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    blob=await r.blob();const e=extOf(name);
+    let type=blob.type;if(!type||type==='application/octet-stream'){type=e==='pdf'?'application/pdf':/^(png|jpe?g|gif|webp|heic)$/.test(e)?'image/'+(e==='jpg'?'jpeg':e):type;blob=new Blob([blob],{type})}
+    objUrl=URL.createObjectURL(blob);
+    if(type==='application/pdf'||e==='pdf'){
+      const lib=await loadPdfJs();const doc=await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise;
+      body.innerHTML=`<div class="attv-pages"></div><div class="attv-n">${doc.numPages} ${doc.numPages===1?t('att_page'):t('att_pages')}</div>`;
+      const wrap=body.querySelector('.attv-pages');const W=Math.min(body.clientWidth-24,900),dpr=Math.min(window.devicePixelRatio||1,2.5);
+      for(let i=1;i<=Math.min(doc.numPages,80);i++){const pg=await doc.getPage(i);const v0=pg.getViewport({scale:1});const sc=W/v0.width;const v=pg.getViewport({scale:sc*dpr});
+        const c=document.createElement('canvas');c.width=v.width;c.height=v.height;c.style.width=(v.width/dpr)+'px';c.style.height=(v.height/dpr)+'px';wrap.appendChild(c);
+        await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;if(!document.body.contains(ov))return}
+    }else if(/^image\//.test(type)){body.innerHTML=`<img class="attv-img" src="${objUrl}" alt="">`}
+    else if(/^text\/|json|csv/.test(type)||/^(txt|csv|json|md)$/.test(e)){const tx=await blob.text();body.innerHTML=`<pre class="attv-txt">${esc(tx.slice(0,200000))}</pre>`}
+    else{body.innerHTML=`<div class="attv-msg"><div class="attv-big">${ic('file')}</div><p>${t('att_nopreview')}</p><button class="btn pri" data-attdl2>${ic('dl')} ${t('att_dl')}</button></div>`;body.querySelector('[data-attdl2]').onclick=()=>ov.querySelector('[data-attdl]').click()}
+  }catch(err){body.innerHTML=`<div class="attv-msg"><p>${t('att_fail')}</p><p class="muted" style="font-size:12px">${esc(err.message)}</p>${objUrl?`<button class="btn pri" data-attdl3>${ic('dl')} ${t('att_dl')}</button>`:''}</div>`;const b3=body.querySelector('[data-attdl3]');if(b3)b3.onclick=()=>ov.querySelector('[data-attdl]').click()}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-openatt]');if(b){e.preventDefault();e.stopPropagation();openAtt(b.dataset.openatt,b.dataset.attname||'archivo')}},true);
+Object.assign(T.es,{att_dl:'Descargar',att_share:'Compartir',att_loading:'Abriendo el archivo…',att_page:'página',att_pages:'páginas',att_nopreview:'Este tipo de archivo no se puede ver aquí. Descárgalo para abrirlo.',att_fail:'No se pudo abrir el archivo.'});
+Object.assign(T.bn,{att_dl:'ডাউনলোড',att_share:'শেয়ার',att_loading:'ফাইল খুলছে…',att_page:'পাতা',att_pages:'পাতা',att_nopreview:'এই ধরনের ফাইল এখানে দেখা যায় না। ডাউনলোড করে খোলো।',att_fail:'ফাইলটা খোলা গেল না।'});
 
 /* ---------- login screen ---------- */
 function showLogin(){
@@ -42,7 +80,7 @@ function detectAliases(raw){const found=new Set();
 const NATIVE=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.santoro;
 const nativeMsg=m=>{try{NATIVE&&NATIVE.postMessage(m)}catch(e){}};
 const CATN={prov:'Proveedores',cli:'Clientes',ped:'Pedidos',col:'Colaboraciones'};
-function pickTo(x){const all=[...(x.to||[]),...(x.cc||[])];const al=ALIASES.map(a=>a.email);return all.find(a=>al.includes(a))||ME.email}
+function pickTo(x){const all=[...(x.to||[]),...(x.cc||[])];const al=ALIASES.map(a=>a.email);return all.find(a=>al.includes(a))||(x.acct==='zoho'&&window.ZOHO&&window.ZOHO.email)||ME.email}
 function catOf(x,to){for(const [k,v] of Object.entries(CATN))if((x.cats||[]).includes(v))return k;
   if(/^pedidos@/.test(to))return 'ped';if(/^(hola|club)@/.test(to))return 'cli';return 'otr'}
 function mapMail(x){const to=pickTo(x);const sz=(prefs.snz||{})[x.id];
@@ -51,9 +89,10 @@ function mapTrk(r){return {...r,id:'t:'+r.id,tid:r.id,live:true}}
 
 /* ---------- loading ---------- */
 async function loadMail(){
-  const [inb,arc,spm,trs,snt,drf,trk,sch]=await Promise.all([A('/messages?folder=inbox&top=120'),A('/messages?folder=archive&top=40').catch(()=>[]),A('/messages?folder=spam&top=30').catch(()=>[]),A('/messages?folder=trash&top=30').catch(()=>[]),A('/messages?folder=sent&top=60').catch(()=>[]),A('/messages?folder=drafts&top=30').catch(()=>[]),A('/tracking').catch(()=>[]),A('/sched').catch(()=>[])]);
+  const [inb,arc,spm,trs,snt,drf,trk,sch,flg]=await Promise.all([A('/messages?folder=inbox&top=120'),A('/messages?folder=archive&top=40').catch(()=>[]),A('/messages?folder=spam&top=30').catch(()=>[]),A('/messages?folder=trash&top=30').catch(()=>[]),A('/messages?folder=sent&top=60').catch(()=>[]),A('/messages?folder=drafts&top=30').catch(()=>[]),A('/tracking').catch(()=>[]),A('/sched').catch(()=>[]),A('/messages?folder=flagged').catch(()=>[])]);
   if(detectAliases([...inb,...arc,...spm,...trs,...snt.map(x=>({to:[lc(x.from&&x.from.e)]}))]))savePrefs();
-  mails=[...inb,...arc,...spm,...trs].map(mapMail);
+  const _seen=new Set([...inb,...arc,...spm,...trs].map(x=>x.id));
+  mails=[...inb,...arc,...spm,...trs,...(flg||[]).filter(x=>!_seen.has(x.id))].map(mapMail);
   const recs=trk.map(mapTrk);
   const extra=[];
   for(const x of snt){const r=recs.find(r=>!r.gid&&lc(r.to.e)===(x.to[0]||'')&&r.sub===x.sub&&Math.abs(new Date(r.date)-new Date(x.sentDate||x.date))<15*60000);
@@ -68,11 +107,11 @@ const lc=s=>String(s||'').toLowerCase();
 
 /* ---------- prefs ---------- */
 let saveT=null;
-function collectPrefs(){return {templates,sigs,favs,rules,aliases:ALIASES,pins:mails.filter(m=>m.pin).map(m=>m.id).concat((prefs.pins||[]).filter(id=>!mails.find(m=>m.id===id))),snz:Object.fromEntries(mails.filter(m=>m.snz).map(m=>[m.id,m.snz])),theme:S.theme,lang:LANG,av:AVV,cbook}}
+function collectPrefs(){return {zdef:prefs.zdef,templates,sigs,favs,rules,aliases:ALIASES,pins:mails.filter(m=>m.pin).map(m=>m.id).concat((prefs.pins||[]).filter(id=>!mails.find(m=>m.id===id))),snz:Object.fromEntries(mails.filter(m=>m.snz).map(m=>[m.id,m.snz])),theme:S.theme,lang:LANG,av:AVV,cbook,loves}}
 function savePrefs(){clearTimeout(saveT);saveT=setTimeout(()=>{sigRowsAll();prefs=collectPrefs();A('/prefs',{method:'PUT',body:prefs}).catch(fail)},700)}
 /* filas de la firma (correo, web, ciudad) dibujadas en El Messiri y guardadas como imagen: así se ven igual en cualquier correo */
 let rowsBusy=false,rowsT;
-async function sigRows(k){const s=Object.assign({},SIG_DEF[k],sigs[k]||{}),h=[s.e,s.w,'v2'].join('|');
+async function sigRows(k){const s=Object.assign({},SIG_DEF[k],sigs[k]||{}),h=[s.w,'v2w'].join('|');
  if(sigs[k]&&sigs[k].rows&&sigs[k].rows.h===h)return false;
  try{await document.fonts.load('500 21px "El Messiri"')}catch(e){}
  if(!document.fonts.check('500 21px "El Messiri"'))return false;      // sin la fuente no dibujamos (se reintenta luego)
@@ -82,7 +121,7 @@ async function sigRows(k){const s=Object.assign({},SIG_DEF[k],sigs[k]||{}),h=[s.
   x.font='500 21px "El Messiri", Georgia, serif';x.textBaseline='middle';try{x.letterSpacing='1.2px'}catch(e){}
   const im=await icon(ic),iw=im?26:0,gap=im?12:0,tw=x.measureText(txt).width,st=Math.max(4,(600-(iw+gap+tw))/2);
   if(im)x.drawImage(im,st,ty-13,26,26);x.fillStyle='#F7F5E9';x.fillText(txt,st+iw+gap,ty+1);return c.toDataURL('image/png')};
- const jobs=[];if(s.e)jobs.push(['mail',await draw(s.e,'mail',48,22)]);if(s.w)jobs.push(['web',await draw(s.w,'web',64,26)]);
+ const jobs=[];if(s.w)jobs.push(['web',await draw(s.w,'web',64,26)]);
  for(const [r,d] of jobs)await A(`/sigimg/${k}/${r}`,{method:'PUT',body:{data:d}});
  sigs[k]=Object.assign(sigs[k]||{},{rows:{h,v:Date.now()}});return true}
 function sigRowsAll(){clearTimeout(rowsT);rowsT=setTimeout(async()=>{if(rowsBusy)return;rowsBusy=true;try{let ch=false;for(const k of ['hanif','santoro'])ch=(await sigRows(k))||ch;if(ch){savePrefs();if(S.view==='tpl')renderTpl()}}catch(e){}rowsBusy=false},1500)}
@@ -93,8 +132,12 @@ hook=function(kind,x){
   if(kind==='prefs')return savePrefs();
   if(kind==='avatar'){const k=x.k;(x.data?A('/avatar/'+k,{method:'PUT',body:{data:x.data}}):A('/avatar/'+k,{method:'DELETE'})).then(r=>{if(x.data)AVV[k]=r.v;else delete AVV[k];savePrefs();toast(x.data?t('av_ok'):t('av_rm'),{wine:true});renderAll()}).catch(fail);return}
   if(kind==='readall'){(async()=>{for(let i=0;i<x.length;i+=6)await Promise.all(x.slice(i,i+6).map(m=>A('/message/'+encodeURIComponent(m.id),{method:'PATCH',body:{read:true}}).catch(()=>{})))})();return}
-  if(kind==='alcheck'){A('/me').then(me=>{window.MS_ALIASES=[ME.email,...(me.aliases||[])];(me.aliases||[]).filter(e=>e.endsWith('@'+DOM)&&!ALIASES.find(x=>x.email===e)).forEach(e=>ALIASES.push({email:e,id:'santoro',lbl:e.split('@')[0].replace(/^./,c=>c.toUpperCase()),desc:''}));
+  if(kind==='alcheck'){A('/me').then(me=>{window.ZOHO=me.zoho||null;window.MS_ALIASES=[ME.email,...(me.aliases||[])];(me.aliases||[]).filter(e=>(e.endsWith('@'+DOM)||((me.zoho&&me.zoho.aliases)||[]).includes(e))&&!ALIASES.find(x=>x.email===e)).forEach(e=>ALIASES.push({email:e,id:'santoro',lbl:e.split('@')[0].replace(/^./,c=>c.toUpperCase()),desc:''}));
     ALIASES=ALIASES.filter(a=>a.main||a.manual||a.seen||window.MS_ALIASES.includes(a.email));savePrefs();toast(t('al_checked')+` · ${ALIASES.length}`,{wine:true});renderAll()}).catch(fail);return}
+  if(kind==='zohosave'){const cid=($('#zCid')||{}).value||'',secret=($('#zSec')||{}).value||'',dc=($('#zDc')||{}).value||'eu';
+    if(!cid.trim()||!secret.trim())return toast(t('z_need'));
+    A('/zoho/config',{method:'POST',body:{cid,secret,dc}}).then(r=>{location.href=r.url}).catch(fail);return}
+  if(kind==='zohooff'){if(!confirm(t('z_off_q')))return;A('/zoho',{method:'DELETE'}).then(()=>{ME.zoho=null;window.ZOHO=null;toast(t('z_off_ok'),{wine:true});renderAll()}).catch(fail);return}
   if(kind==='open'){if(x.unread)A('/message/'+encodeURIComponent(x.id),{method:'PATCH',body:{read:true}}).catch(fail);return}
   if(kind==='unread')return A('/message/'+encodeURIComponent(x.id),{method:'PATCH',body:{read:false}}).catch(fail);
   if(kind==='star')return A('/message/'+encodeURIComponent(x.id),{method:'PATCH',body:{star:x.star}}).catch(fail);
@@ -115,7 +158,7 @@ bodyHTML=function(m){
     return `<div class="muted" style="padding:20px 0">${t('loading')}</div>`}
   const clean=String(m.html).replace(/<img[^>]+\/t\/o\/[^>]+>/gi,'').replace(/<script[\s\S]*?<\/script>/gi,'');
   const doc=`<!DOCTYPE html><html><head><base target="_blank"><meta name="viewport" content="width=device-width"><style>body{margin:0;padding:18px;font-family:Georgia,serif;font-size:15px;line-height:1.6;color:#111;word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}a{color:#5B1A2C}</style></head><body>${clean}</body></html>`;
-  const atts=(m.atts||[]).map(a=>`<a class="btn" style="text-decoration:none" href="/api/message/${encodeURIComponent(gid)}/att/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">${ic('file','acc')} ${esc(a.name)} <small class="muted">${Math.max(1,Math.round(a.size/1024))} KB</small></a>`).join('');
+  const atts=(m.atts||[]).map(a=>`<button class="btn attb" data-openatt="/api/message/${encodeURIComponent(gid)}/att/${encodeURIComponent(a.id)}" data-attname="${esc(a.name)}">${ic('file','acc')} ${esc(a.name)} <small class="muted">${Math.max(1,Math.round((a.size||0)/1024))} KB</small></button>`).join('');
   return `<div style="max-width:760px;background:#fff;border-radius:8px;overflow:hidden;border:1px solid var(--line)"><iframe class="mframe" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin" style="width:100%;border:0;min-height:120px;display:block" srcdoc="${esc(doc)}" onload="try{this.style.height=(this.contentDocument.documentElement.scrollHeight+4)+'px'}catch(e){}"></iframe></div>${atts?`<div class="att">${atts}</div>`:''}`;
 };
 footHTML=function(){return `<span class="dot"></span>${t('live_ok')} · ${esc(ME.email)}<br><a href="/auth/logout" style="color:inherit">${t('logout')}</a>`};
@@ -174,22 +217,25 @@ function liveError(msg){loadingScreen(false);let el=document.getElementById('liv
    <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="btn pri" onclick="location.reload()">Reintentar</button><a class="btn" href="/auth/logout">Entrar de nuevo</a></div>`}
 (async()=>{
   // nada de datos de ejemplo en la app real
-  mails=[];sent=[];drafts=[];scheduled=[];alog=[];favs=[];
+  mails=[];sent=[];drafts=[];scheduled=[];alog=[];favs=[];loves=[];
   loadingScreen(true);
   try{
-    const me=await A('/me');Object.assign(ME,me);
+    const me=await A('/me');Object.assign(ME,me);window.ZOHO=me.zoho||null;
     prefs=await A('/prefs').catch(()=>({}));
-    if(prefs.templates)templates=prefs.templates;if(prefs.sigs){sigs=prefs.sigs;if(sigs.hanif&&/producci[oó]n y direcci[oó]n creativa/i.test(sigs.hanif.r||''))sigs.hanif.r='Fundador de Vincentoro';if(sigs.hanif&&/Cantabria/.test(sigs.hanif.c||''))sigs.hanif.c=''}if(prefs.rules)rules=prefs.rules;
-    favs=prefs.favs||[];AVV=prefs.av||{};cbook=prefs.cbook||[];
+    if(prefs.templates)templates=prefs.templates;if(prefs.sigs){sigs=prefs.sigs;if(sigs.hanif&&/producci[oó]n y direcci[oó]n creativa/i.test(sigs.hanif.r||''))sigs.hanif.r='Fundador de Vincentoro';if(sigs.hanif&&/Cantabria/.test(sigs.hanif.c||''))sigs.hanif.c='';if(sigs.santoro&&me.zoho&&me.zoho.email&&/@hanifhawlader\.com$/.test(sigs.santoro.e||'')){sigs.santoro.e=me.zoho.email;if(sigs.santoro.rows)delete sigs.santoro.rows}if(sigs.santoro){if(!sigs.santoro.w||/hanifhawlader\.com/.test(sigs.santoro.w)){sigs.santoro.w='www.vincentoro.com';delete sigs.santoro.rows}if(!sigs.santoro.cu||/hanifhawlader\.com/.test(sigs.santoro.cu))sigs.santoro.cu='www.vincentoro.com'}if(sigs.hanif&&/Vincentoro/.test(sigs.hanif.r||''))sigs.hanif.r=sigs.hanif.r.replace(/Vincentoro/g,'Vincentoro')}if(prefs.rules)rules=prefs.rules;
+    favs=prefs.favs||[];loves=prefs.loves||[];AVV=prefs.av||{};cbook=prefs.cbook||[];
     if(prefs.theme){S.theme=prefs.theme;applyTheme()}
     // aliases: SOLO los reales = Microsoft (lo que creaste en GoDaddy) + los que reciben correo + los que añadiste tú a mano
     DOM=ME.email.split('@')[1];
-    const ms=(me.aliases||[]).filter(a=>a.endsWith('@'+DOM));
+    const zal=(me.zoho&&me.zoho.aliases)||[];
+    const ms=(me.aliases||[]).filter(a=>a.endsWith('@'+DOM)||zal.includes(a));
     const saved=(prefs.aliases||[]).filter(a=>a&&a.email);
     const known=Object.fromEntries(saved.map(a=>[a.email,a]));
     const list=[ME.email,...ms,...saved.filter(a=>a.manual||a.seen).map(a=>a.email)];
     ALIASES=[...new Set(list)].map(e=>Object.assign({email:e,id:e===ME.email?'hanif':'santoro',lbl:e.split('@')[0].replace(/^./,c=>c.toUpperCase()),desc:''},known[e]||{}));
     ALIASES.forEach(a=>{if(a.email===ME.email){a.main=true;a.def=true;a.id='hanif'}});
+    // Vincentoro (Zoho) pasa a ser la dirección de la marca: la primera vez queda como remitente por defecto
+    if(me.zoho&&me.zoho.email&&!prefs.zdef){ALIASES.forEach(a=>{if(a.id==='santoro')a.def=false});const zm=ALIASES.find(a=>a.email===me.zoho.email);if(zm){zm.def=true;zm.id='santoro'}prefs.zdef=1;setTimeout(savePrefs,1500)}
     if(!ALIASES.some(a=>a.id==='santoro'&&a.def)){const s=ALIASES.find(a=>a.email.startsWith('santoro@'))||ALIASES.find(a=>a.id==='santoro');if(s)s.def=true}
     window.MS_ALIASES=[ME.email,...(me.aliases||[])];
     AI=me.ai?{}:null;
@@ -199,6 +245,7 @@ function liveError(msg){loadingScreen(false);let el=document.getElementById('liv
     if(!prefs.templates)savePrefs();
     sigRowsAll();
     loadingScreen(false);renderAll();
+    if(/zoho=ok/.test(location.search)){history.replaceState(null,'','/');toast(t('z_ok'),{wine:true,ms:5000})}
     if(LS.get('justUpdated',0)){LS.set('justUpdated',0);toast(t('upd')+' ✓',{wine:true})}
     if(!LS.get('swHelp',0)&&matchMedia('(max-width:860px)').matches){LS.set('swHelp',1);setTimeout(()=>toast(t('sw_help'),{ms:7000}),1500)}
     setInterval(poll,60000);

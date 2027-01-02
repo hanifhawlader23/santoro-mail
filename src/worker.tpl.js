@@ -1,6 +1,7 @@
 /*
  * Vincentoro Mail — servidor (Cloudflare Worker)
- * Lee y envía el correo de Microsoft 365 (contacto@hanifhawlader.com y sus alias),
+ * Lee y envía el correo de Microsoft 365 (contacto@hanifhawlader.com y sus alias)
+ * y el de Zoho Mail (contacto@vincentoro.com y sus alias),
  * registra aperturas y clics, envía programados, ejecuta automatizaciones
  * y recibe pedidos de la web Vincentoro.
  *
@@ -84,6 +85,79 @@ async function sendOut(env, msg, saveToSentItems) {
   return g(env, '/me/sendMail', { method: 'POST', body: JSON.stringify({ message: msg, saveToSentItems }) });
 }
 
+/* ---------------- Zoho Mail (Vincentoro: contacto@vincentoro.com y sus alias) ----------------
+ * Se conecta desde la app (Ajustes → Vincentoro). El Client ID y el secreto se guardan en KV (zcfg),
+ * el token en ztok y los datos de la cuenta (alias, carpetas) en zinfo.
+ * Los correos de Zoho llevan id «z~carpeta~mensaje» para que la app los trate igual que los de Microsoft. */
+const ZSCOPES = 'ZohoMail.accounts.READ,ZohoMail.messages.ALL,ZohoMail.folders.ALL';
+const isZ = id => String(id || '').startsWith('z~');
+const zid = id => { const [, f, m] = String(id).split('~'); return { f, m }; };
+async function zTok(env, cfg, params) {
+  const r = await fetch(`${cfg.accounts}/oauth/v2/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: cfg.cid, client_secret: cfg.secret, ...params }) });
+  const d = await r.json().catch(() => ({})); if (!r.ok || d.error) throw new Error('Zoho: ' + (d.error || r.status)); return d;
+}
+async function zAccess(env) {
+  const t = await kget(env, 'ztok'); if (!t) throw new Error('ZOHO_NOT_CONNECTED');
+  if (t.exp - 120 > Date.now() / 1000) return t;
+  const cfg = await kget(env, 'zcfg'); const d = await zTok(env, cfg, { grant_type: 'refresh_token', refresh_token: t.refresh });
+  const n = { ...t, access: d.access_token, exp: Math.floor(Date.now() / 1000) + (d.expires_in || 3600) }; await kput(env, 'ztok', n); return n;
+}
+async function z(env, path, opt = {}) {
+  const t = await zAccess(env);
+  const r = await fetch(t.api + '/api' + path, { ...opt, headers: { authorization: 'Zoho-oauthtoken ' + t.access, accept: 'application/json', ...(opt.raw ? {} : { 'content-type': 'application/json' }), ...(opt.headers || {}) } });
+  if (opt.bin) { if (!r.ok) throw new Error('Zoho ' + r.status); return r; }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || (d.status && d.status.code >= 400)) { const e = new Error('Zoho: ' + ((d.data && (d.data.moreInfo || d.data.errorCode)) || (d.status && d.status.description) || r.status)); e.status = r.status; throw e; }
+  return d.data;
+}
+async function zOn(env) { return !!(await env.DB.get('ztok')); }
+// cuenta, alias y carpetas (se guardan 6 h; al conectar se leen de nuevo)
+async function zInfo(env, fresh) {
+  let i = await kget(env, 'zinfo'); if (i && !fresh && Date.now() - i.at < 6 * 3600e3) return i;
+  const accs = await z(env, '/accounts'); const a = (accs || [])[0]; if (!a) throw new Error('Zoho: sin cuenta de correo');
+  const emails = new Set([lc(a.primaryEmailAddress || a.mailboxAddress || '')]);
+  for (const x of a.emailAddress || []) if (x.mailId) emails.add(lc(x.mailId));
+  for (const x of a.sendMailDetails || []) if (x.fromAddress) emails.add(lc(x.fromAddress));
+  const fl = await z(env, `/accounts/${a.accountId}/folders`); const folders = {};
+  const T = { inbox: 'inbox', sent: 'sent', drafts: 'drafts', spam: 'spam', trash: 'trash', archive: 'archive' };
+  for (const f of fl || []) { const k = T[lc(f.folderType)] || (lc(f.folderName) === 'archive' || lc(f.folderName) === 'archivo' ? 'archive' : ''); if (k && !folders[k]) folders[k] = String(f.folderId); }
+  i = { at: Date.now(), accountId: String(a.accountId), email: lc(a.primaryEmailAddress || a.mailboxAddress || ''), name: a.displayName || 'Vincentoro', aliases: [...emails].filter(Boolean), folders };
+  await kput(env, 'zinfo', i); return i;
+}
+async function zIsFrom(env, from) { if (!from || !(await zOn(env))) return false; const i = await zInfo(env).catch(() => null); return !!i && i.aliases.includes(lc(from)); }
+const zAddrs = s => { s = String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"'); return s === 'Not Provided' ? [] : (s.match(/[\w.+'-]+@[\w-]+(?:\.[\w-]+)+/g) || []).map(lc); };
+function zName(s, e) { s = String(s || '').replace(/&lt;.*$/, '').replace(/<.*$/, '').replace(/&quot;|"/g, '').trim(); return s && !s.includes('@') ? s : e; }
+
+const MIMES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', txt: 'text/plain; charset=utf-8', csv: 'text/csv; charset=utf-8', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', zip: 'application/zip' };
+const mimeOf = n => MIMES[String(n || '').split('.').pop().toLowerCase()] || 'application/octet-stream';
+const cdisp = n => { n = String(n || 'archivo'); const ascii = n.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, ''); return `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(n)}`; };
+function mapZ(m, folder) {
+  const e = lc(m.fromAddress || ''), fid = String(m.folderId), flag = String(m.flagid == null ? '' : m.flagid);
+  const t = +(m.receivedTime || m.sentDateInGMT || Date.now());
+  return { id: `z~${fid}~${m.messageId}`, folder, acct: 'zoho', from: { n: zName(m.sender, e), e }, to: zAddrs(m.toAddress), cc: zAddrs(m.ccAddress), sub: m.subject || '(sin asunto)', snip: m.summary || '', date: new Date(t).toISOString(), sentDate: m.sentDateInGMT ? new Date(+m.sentDateInGMT).toISOString() : null, unread: String(m.status) === '0', star: !!flag && !/^(0|flag_not_set|none)$/.test(flag), att: String(m.hasAttachment) === '1', pri: String(m.priority) === '1' || flag === 'important', cats: [], conv: String(m.threadId || '') };
+}
+async function zList(env, folder, top) {
+  const i = await zInfo(env); const fid = i.folders[folder]; if (!fid) return [];
+  const d = await z(env, `/accounts/${i.accountId}/messages/view?folderId=${fid}&limit=${Math.min(top, 200)}&includeto=true&sortorder=false`);
+  return (d || []).map(m => mapZ({ ...m, folderId: m.folderId || fid }, folder));
+}
+async function zUpdate(env, body) { const i = await zInfo(env); return z(env, `/accounts/${i.accountId}/updatemessage`, { method: 'PUT', body: JSON.stringify(body) }); }
+async function zSend(env, m, html, draft) {
+  const i = await zInfo(env); const acct = `/accounts/${i.accountId}/messages`;
+  const list = x => (Array.isArray(x) ? x : String(x || '').split(/[,;]\s*/)).map(s => s.trim()).filter(Boolean).join(',');
+  let atts = m.attachments; if (!atts && m.attKey) atts = await kget(env, m.attKey, []);
+  const up = [];
+  for (const a of atts || []) {
+    const bin = Uint8Array.from(atob(a.data), c => c.charCodeAt(0));
+    const r = await z(env, `${acct}/attachments?fileName=${encodeURIComponent(a.name || 'archivo')}`, { method: 'POST', raw: true, headers: { 'content-type': 'application/octet-stream' }, body: bin });
+    const x = Array.isArray(r) ? r[0] : r; up.push({ storeName: x.storeName, attachmentPath: x.attachmentPath, attachmentName: x.attachmentName });
+  }
+  const msg = { fromAddress: m.from || i.email, toAddress: list(m.to), subject: m.subject || '', content: html, mailFormat: 'html', askReceipt: 'no' };
+  if (list(m.cc)) msg.ccAddress = list(m.cc); if (list(m.bcc)) msg.bccAddress = list(m.bcc);
+  if (up.length) msg.attachments = up; if (draft) msg.mode = 'draft';
+  return z(env, acct, { method: 'POST', body: JSON.stringify(msg) });
+}
+
 /* ---------------- sessions ---------------- */
 async function session(req, env) { const b = (req.headers.get('authorization') || '').match(/^Bearer\s+(\S+)/i); const s = (b && b[1]) || cookie(req, 'sm_s'); if (!s) return null; return kget(env, 'sess:' + s); }
 
@@ -149,8 +223,11 @@ async function sendTracked(env, origin, m) {
   let atts = m.attachments; if (!atts && m.attKey) atts = await kget(env, m.attKey, []);
   if (atts && atts.length) msg.attachments = atts.map(a => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.name, contentType: a.type || 'application/octet-stream', contentBytes: a.data, ...(a.cid ? { isInline: true, contentId: a.cid } : {}) }));
   const me = allowed(env);
-  if (m.from && lc(m.from) !== me) msg.from = { emailAddress: { address: m.from } };
-  await sendOut(env, msg, true);
+  if (await zIsFrom(env, m.from)) await zSend(env, m, tr.html);          // alias de Vincentoro → sale por Zoho
+  else {
+    if (m.from && lc(m.from) !== me) msg.from = { emailAddress: { address: m.from } };
+    await sendOut(env, msg, true);
+  }
   const rec = { id, from: m.from || me, to: { n: m.name || String(m.to).split('@')[0], e: lc(Array.isArray(m.to) ? m.to[0] : String(m.to).split(/[,;]/)[0].trim()) }, sub: m.subject || '', body: m.text || '', date: new Date().toISOString(), opens: [], clicks: [], links: tr.links, replied: false, wait: !!m.follow, follow: m.follow ? new Date(Date.now() + m.follow * 864e5).toISOString() : null, tracked: !!(m.track && (m.track.open || m.track.click)) };
   await kput(env, 'trk:' + id, rec, { expirationTtl: 60 * 60 * 24 * 365 });
   const idx = await kget(env, 'trkidx', []); idx.unshift(id); await kput(env, 'trkidx', idx.slice(0, 400));
@@ -184,7 +261,7 @@ async function claude(env, prompt, max = 900) {
   const d = await r.json(); if (!r.ok) throw new Error((d.error && d.error.message) || 'AI error');
   return (d.content || []).map(c => c.text || '').join('');
 }
-const BRAND = 'Escribes para Hanif Hawlader, fundador de Vincentoro (marca de ropa de lujo de Santander, España). Estilo: elegante, breve, cálido, sin emojis.';
+const BRAND = 'Escribes para Hanif Hawlader, fundador de Vincentoro (marca de ropa de lujo de Cantabria, España). Estilo: elegante, breve, cálido, sin emojis.';
 
 /* ---------------- tracking endpoints ---------------- */
 function device(ua) {
@@ -226,6 +303,7 @@ async function cron(env, origin) {
   const state = await kget(env, 'state', { last: new Date(now - 10 * 60000).toISOString() });
   const d = await g(env, `/me/mailFolders/inbox/messages?$top=25&$select=${SEL}&$orderby=receivedDateTime desc&$filter=receivedDateTime gt ${state.last}`);
   const msgs = (d.value || []).map(m => mapMsg(m, 'inbox'));
+  if (await zOn(env)) { const zl = await zList(env, 'inbox', 25).catch(() => []); for (const x of zl) if (x.date > state.last) msgs.push(x); }
   const rules = (prefs.rules || []).filter(r => r.on);
   const log = await kget(env, 'alog', []);
   if (msgs.length) {
@@ -234,6 +312,7 @@ async function cron(env, origin) {
     for (const id of idx.slice(0, 120)) { const r = await kget(env, 'trk:' + id); if (r && !r.replied && senders.has(r.to.e)) { r.replied = true; r.wait = false; await kput(env, 'trk:' + id, r, { expirationTtl: 60 * 60 * 24 * 365 }); } }
     for (const m of msgs.reverse()) {
       for (const r of rules) {
+        if (m.acct === 'zoho' && !['notify', 'pin'].includes(r.d) && r.mode !== 'send') continue;   // las acciones de Outlook no sirven para Zoho
         const hit = (r.w === 'from' && (m.from.e.includes(lc(r.wv)) || lc(m.from.n).includes(lc(r.wv)))) || (r.w === 'to' && m.to.includes(lc(r.wv))) || (r.w === 'has' && lc(m.sub + ' ' + m.snip).includes(lc(r.wv)));
         if (!hit) continue;
         try { const txt = await runAction(env, origin, r, m, prefs); if (txt) log.unshift({ t: new Date().toISOString(), r: r.id, txt }); } catch (e) { log.unshift({ t: new Date().toISOString(), r: r.id, txt: 'Error: ' + e.message }); }
@@ -269,7 +348,7 @@ async function runAction(env, origin, r, m, prefs) {
   if (r.d === 'ai') { const tone = { lux: 'elegante y exclusivo', formal: 'formal y profesional', warm: 'cercano y amable' }[r.dv] || 'elegante'; text = await claude(env, `${BRAND}\nResponde a este correo en su mismo idioma, tono ${tone}. No inventes precios ni fechas: usa [corchetes]. Firma "Hanif". Solo el cuerpo.\n\nDe: ${m.from.n} <${m.from.e}>\nAsunto: ${m.sub}\n\n${m.snip}`); }
   if (r.d === 'tpl' || r.d === 'remind') { const tp = (prefs.templates || []).find(t => t.id === r.dv); text = tp ? fillVars(tp.body, m.from.n) : ''; }
   if (!text) return '';
-  const from = m.to.find(a => a.endsWith('@hanifhawlader.com')) || allowed(env);
+  const from = m.to.find(a => a.endsWith('@hanifhawlader.com') || a.endsWith('@vincentoro.com')) || allowed(env);
   if (r.mode === 'send') { await sendTracked(env, origin, { from, to: m.from.e, name: m.from.n, subject: 'Re: ' + m.sub, text, track: { open: true, click: true } }); return 'Respuesta enviada a ' + m.from.n; }
   const dr = await g(env, `/me/messages/${m.id}/createReply`, { method: 'POST', body: '{}' });
   await g(env, `/me/messages/${dr.id}`, { method: 'PATCH', body: JSON.stringify({ body: { contentType: 'HTML', content: wrapEmail(textToHtml(text)) + (dr.body ? dr.body.content : '') } }) });
@@ -280,13 +359,34 @@ async function runAction(env, origin, r, m, prefs) {
 async function api(req, env, url, origin) {
   const p = url.pathname.replace(/^\/api/, ''), method = req.method;
   const body = method === 'GET' ? null : await req.json().catch(() => ({}));
-  if (p === '/me') { const me = await g(env, '/me?$select=displayName,mail,userPrincipalName,proxyAddresses'); return json({ name: me.displayName, email: lc(me.mail || me.userPrincipalName), aliases: (me.proxyAddresses || []).map(x => lc(x.replace(/^smtp:/i, ''))), ai: !!(env.ANTHROPIC_API_KEY || env.AI), aiPro: !!env.ANTHROPIC_API_KEY, origin }); }
+  if (p === '/me') { const me = await g(env, '/me?$select=displayName,mail,userPrincipalName,proxyAddresses'); const zi = (await zOn(env)) ? await zInfo(env).catch(e => ({ error: e.message })) : null; return json({ zoho: zi ? { email: zi.email, aliases: zi.aliases || [], error: zi.error || null } : (await env.DB.get('zcfg')) ? { pending: true } : null, name: me.displayName, email: lc(me.mail || me.userPrincipalName), aliases: [...(me.proxyAddresses || []).map(x => lc(x.replace(/^smtp:/i, ''))), ...((zi && zi.aliases) || [])], ai: !!(env.ANTHROPIC_API_KEY || env.AI), aiPro: !!env.ANTHROPIC_API_KEY, origin }); }
+  if (p === '/messages' && url.searchParams.get('folder') === 'flagged') {
+    // todos los destacados de Microsoft, estén en la carpeta que estén (no solo lo que ya está cargado)
+    let fids = await kget(env, 'fids');
+    if (!fids || Date.now() - (fids.t || 0) > 6 * 3600e3) {
+      fids = { t: Date.now() };
+      await Promise.all(Object.entries(FOLDERS).map(([k, wk]) => g(env, `/me/mailFolders/${wk}?$select=id`).then(r => { fids[r.id] = k }).catch(() => {})));
+      await kput(env, 'fids', fids);
+    }
+    const d = await g(env, `/me/messages?$top=150&$select=${SEL},parentFolderId&$filter=flag/flagStatus eq 'flagged'`).catch(() => ({ value: [] }));
+    return json((d.value || []).map(m => mapMsg(m, fids[m.parentFolderId] || 'archive')).filter(m => m.folder !== 'trash' && m.folder !== 'drafts').sort((a, b) => String(b.date).localeCompare(String(a.date))));
+  }
   if (p === '/messages') {
     const f = FOLDERS[url.searchParams.get('folder') || 'inbox'] || 'inbox', top = Math.min(+url.searchParams.get('top') || 60, 200);
     const ord = f === 'sentitems' || f === 'drafts' ? 'sentDateTime' : 'receivedDateTime';
-    const d = await g(env, `/me/mailFolders/${f}/messages?$top=${top}&$select=${SEL}&$orderby=${f === 'drafts' ? 'lastModifiedDateTime' : ord} desc`);
-    return json((d.value || []).map(m => mapMsg(m, url.searchParams.get('folder') || 'inbox')));
+    const fk = url.searchParams.get('folder') || 'inbox';
+    const [d, zl] = await Promise.all([g(env, `/me/mailFolders/${f}/messages?$top=${top}&$select=${SEL}&$orderby=${f === 'drafts' ? 'lastModifiedDateTime' : ord} desc`), zOn(env).then(on => on ? zList(env, fk, top).catch(e => (console.error('zoho', e.message), [])) : [])]);
+    const all = [...(d.value || []).map(m => mapMsg(m, fk)), ...zl].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    return json(all.slice(0, zl.length ? top * 2 : top));
   }
+  if (p === '/zoho/config' && method === 'POST') {
+    // Client ID y secreto de la consola de Zoho (api-console.zoho.eu). Se guardan aquí, nunca en GitHub.
+    const dc = /^(com|eu|in|com\.au|jp|ca|sa|com\.cn)$/.test(body.dc || '') ? body.dc : 'eu';
+    if (!body.cid || !body.secret) return json({ error: 'Faltan el Client ID o el Client Secret' }, 400);
+    await kput(env, 'zcfg', { cid: String(body.cid).trim(), secret: String(body.secret).trim(), dc, accounts: 'https://accounts.zoho.' + dc });
+    return json({ ok: true, url: origin + '/zoho/connect' });
+  }
+  if (p === '/zoho' && method === 'DELETE') { await env.DB.delete('ztok'); await env.DB.delete('zinfo'); return json({ ok: true }); }
   if (p === '/renew') {
     // el iPhone pide al Mac que renueve la app (cuenta gratuita de Apple = 7 días)
     if (method === 'POST') await env.DB.put('renew:req', String(Date.now()));
@@ -309,6 +409,35 @@ async function api(req, env, url, origin) {
     await env.DB.put('av:' + m[1], bin, { metadata: { type: mm[1] } });
     return json({ v: Date.now() });
   }
+  if ((m = p.match(/^\/message\/(z~[^/]+)$/)) && method === 'GET') {
+    const zi = await zInfo(env), { f, m: mid } = zid(decodeURIComponent(m[1])), base = `/accounts/${zi.accountId}/folders/${f}/messages/${mid}`;
+    const [det, con, ai] = await Promise.all([z(env, base + '/details'), z(env, base + '/content'), z(env, base + '/attachmentinfo').catch(() => null)]);
+    const fk = Object.keys(zi.folders).find(k => zi.folders[k] === f) || '';
+    const atts = ((ai && ai.attachments) || []).map(x => ({ id: String(x.attachmentId), name: x.attachmentName, type: '', size: +x.attachmentSize || 0 }));
+    return json({ ...mapZ({ ...det, folderId: f, messageId: mid }, fk), html: (con && con.content) || '', atts });
+  }
+  if ((m = p.match(/^\/message\/(z~[^/]+)\/att\/([^/]+)$/))) {
+    const zi = await zInfo(env), { f, m: mid } = zid(decodeURIComponent(m[1]));
+    const r = await z(env, `/accounts/${zi.accountId}/folders/${f}/messages/${mid}/attachments/${encodeURIComponent(decodeURIComponent(m[2]))}`, { bin: true });
+    const ct = r.headers.get('content-type') || '', nm = ((r.headers.get('content-disposition') || '').match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i) || [])[1] || '';
+    return new Response(r.body, { headers: { 'content-type': ct && !/octet-stream/.test(ct) ? ct : mimeOf(decodeURIComponent(nm)), 'content-disposition': cdisp(decodeURIComponent(nm) || 'archivo'), 'cache-control': 'private, max-age=3600' } });
+  }
+  if ((m = p.match(/^\/message\/(z~[^/]+)$/)) && method === 'PATCH') {
+    const { f, m: mid } = zid(decodeURIComponent(m[1])), ids = [mid];
+    if ('read' in body) await zUpdate(env, { mode: body.read ? 'markAsRead' : 'markAsUnread', messageId: ids });
+    if ('star' in body) await zUpdate(env, { mode: 'setFlag', flagid: body.star ? 'important' : 'flag_not_set', messageId: ids, isFolderSpecific: true, folderId: f });
+    return json({ ok: true });
+  }
+  if ((m = p.match(/^\/message\/(z~[^/]+)\/move$/))) {
+    const zi = await zInfo(env), { m: mid } = zid(decodeURIComponent(m[1])), dest = zi.folders[body.folder];
+    if (!dest) return json({ error: 'Esa carpeta no existe en Zoho' }, 400);
+    await zUpdate(env, { mode: 'moveMessage', destfolderId: dest, messageId: [mid] });
+    return json({ ok: true, id: `z~${dest}~${mid}` });
+  }
+  if ((m = p.match(/^\/message\/(z~[^/]+)$/)) && method === 'DELETE') {
+    const zi = await zInfo(env), { f, m: mid } = zid(decodeURIComponent(m[1]));
+    await z(env, `/accounts/${zi.accountId}/folders/${f}/messages/${mid}`, { method: 'DELETE' }); return json({ ok: true });
+  }
   if ((m = p.match(/^\/message\/([^/]+)$/)) && method === 'GET') {
     const id = encodeURIComponent(decodeURIComponent(m[1]));
     const d = await g(env, `/me/messages/${id}?$select=${SEL},body`);
@@ -318,7 +447,7 @@ async function api(req, env, url, origin) {
   if ((m = p.match(/^\/message\/([^/]+)\/att\/([^/]+)$/))) {
     const a = await g(env, `/me/messages/${encodeURIComponent(decodeURIComponent(m[1]))}/attachments/${encodeURIComponent(decodeURIComponent(m[2]))}`);
     const bin = Uint8Array.from(atob(a.contentBytes || ''), c => c.charCodeAt(0));
-    return new Response(bin, { headers: { 'content-type': a.contentType || 'application/octet-stream', 'content-disposition': `inline; filename="${(a.name || 'archivo').replace(/"/g, '')}"` } });
+    return new Response(bin, { headers: { 'content-type': a.contentType || mimeOf(a.name), 'content-disposition': cdisp(a.name), 'cache-control': 'private, max-age=3600' } });
   }
   if ((m = p.match(/^\/message\/([^/]+)$/)) && method === 'PATCH') {
     const id = encodeURIComponent(decodeURIComponent(m[1])), patch = {};
@@ -334,16 +463,21 @@ async function api(req, env, url, origin) {
   if ((m = p.match(/^\/message\/([^/]+)$/)) && method === 'DELETE') { await g(env, `/me/messages/${encodeURIComponent(decodeURIComponent(m[1]))}`, { method: 'DELETE' }); return json({ ok: true }); }
   if (p === '/send') {
     const rec = await sendTracked(env, origin, body);
-    if (body.draftId) await g(env, `/me/messages/${encodeURIComponent(body.draftId)}`, { method: 'DELETE' }).catch(() => {});
+    if (body.draftId && !isZ(body.draftId)) await g(env, `/me/messages/${encodeURIComponent(body.draftId)}`, { method: 'DELETE' }).catch(() => {});
     return json(rec);
   }
+  if (p === '/draft' && (await zIsFrom(env, body.from))) { const r = await zSend(env, { from: body.from, to: body.to, subject: body.subject }, wrapEmail(textToHtml(body.text || '')), true); return json({ id: r && r.messageId ? 'z~~' + r.messageId : null }); }
   if (p === '/draft') {
     const msg = { subject: body.subject || '', body: { contentType: 'HTML', content: wrapEmail(textToHtml(body.text || '')) }, toRecipients: rcpt(body.to) };
     if (body.from && lc(body.from) !== allowed(env)) msg.from = { emailAddress: { address: body.from } };
     const r = body.id ? await g(env, `/me/messages/${encodeURIComponent(body.id)}`, { method: 'PATCH', body: JSON.stringify(msg) }) : await g(env, '/me/messages', { method: 'POST', body: JSON.stringify(msg) });
     return json({ id: r.id || body.id });
   }
-  if (p === '/emptytrash') { const d = await g(env, `/me/mailFolders/deleteditems/messages?$top=100&$select=id`); for (const x of d.value || []) await g(env, `/me/messages/${x.id}`, { method: 'DELETE' }).catch(() => {}); return json({ ok: true }); }
+  if (p === '/emptytrash') {
+    const d = await g(env, `/me/mailFolders/deleteditems/messages?$top=100&$select=id`); for (const x of d.value || []) await g(env, `/me/messages/${x.id}`, { method: 'DELETE' }).catch(() => {});
+    if (await zOn(env)) { const zi = await zInfo(env); for (const x of await zList(env, 'trash', 100).catch(() => [])) { const { f, m: mid } = zid(x.id); await z(env, `/accounts/${zi.accountId}/folders/${f}/messages/${mid}`, { method: 'DELETE' }).catch(() => {}); } }
+    return json({ ok: true });
+  }
   if (p === '/tracking') { const idx = await kget(env, 'trkidx', []); const recs = (await Promise.all(idx.slice(0, +url.searchParams.get('n') || 80).map(id => kget(env, 'trk:' + id)))).filter(Boolean); return json(recs); }
   if (p === '/sched') {
     let s = await kget(env, 'sched', []);
@@ -1054,6 +1188,25 @@ export default {
         const sid = rid(24); await kput(env, 'sess:' + sid, { email }, { expirationTtl: 60 * 60 * 24 * 60 });
         if (stv === 'app' || stv === '"app"') return new Response(null, { status: 302, headers: { location: 'santoromail://auth?t=' + sid } });
         return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': `sm_s=${sid}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 24 * 60}` } });
+      }
+      if (path === '/zoho/connect') {
+        const s = await session(req, env); if (!s) return new Response(null, { status: 302, headers: { location: '/' } });
+        const cfg = await kget(env, 'zcfg'); if (!cfg) return new Response('Primero guarda el Client ID y el secreto en Ajustes → Vincentoro.', { status: 400 });
+        const st = rid(12); await env.DB.put('zstate:' + st, '1', { expirationTtl: 900 });
+        const q = new URLSearchParams({ scope: ZSCOPES, client_id: cfg.cid, response_type: 'code', access_type: 'offline', prompt: 'consent', redirect_uri: origin + '/zoho/callback', state: st });
+        return new Response(null, { status: 302, headers: { location: `${cfg.accounts}/oauth/v2/auth?${q}` } });
+      }
+      if (path === '/zoho/callback') {
+        const st = url.searchParams.get('state'), code = url.searchParams.get('code');
+        if (url.searchParams.get('error')) return new Response('Zoho: ' + url.searchParams.get('error'), { status: 400 });
+        if (!st || !(await env.DB.get('zstate:' + st))) return new Response('Sesión caducada. Vuelve a pulsar «Conectar».', { status: 400 });
+        const cfg = await kget(env, 'zcfg');
+        const srv = url.searchParams.get('accounts-server'); if (srv && /^https:\/\/accounts\.zoho\.[a-z.]+$/.test(srv)) { cfg.accounts = srv; await kput(env, 'zcfg', cfg); }
+        const d = await zTok(env, cfg, { grant_type: 'authorization_code', code, redirect_uri: origin + '/zoho/callback' });
+        const api = cfg.accounts.replace('accounts.', 'mail.');   // p. ej. https://mail.zoho.eu
+        await kput(env, 'ztok', { access: d.access_token, refresh: d.refresh_token, exp: Math.floor(Date.now() / 1000) + (d.expires_in || 3600), api });
+        try { await zInfo(env, true); } catch (e) { return new Response('Conectado, pero no pude leer la cuenta: ' + e.message, { status: 500 }); }
+        return new Response(null, { status: 302, headers: { location: '/?zoho=ok' } });
       }
       if (path === '/auth/logout') { const s = cookie(req, 'sm_s'); if (s) await env.DB.delete('sess:' + s); return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'sm_s=; Path=/; Max-Age=0' } }); }
       if (path.startsWith('/api/')) {

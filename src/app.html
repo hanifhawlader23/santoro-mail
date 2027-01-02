@@ -33,7 +33,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 .acc{color:var(--at)}
 .sp{flex:1}
 
-#app{display:grid;grid-template-columns:236px 1fr;height:100%}
+#app{display:grid;grid-template-columns:262px 1fr;height:100%}
 .rail{border-right:1px solid var(--line);padding:22px 14px 18px;display:flex;flex-direction:column;gap:18px;overflow:auto}
 .brand{display:flex;align-items:center;gap:10px;padding:0 6px}
 .brand svg{width:30px;height:28px;color:var(--at)}
@@ -55,6 +55,44 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 .rail .grp>.cap{display:block;padding:0 10px 6px}
 .rail>*{flex-shrink:0}
 .rail .foot{margin-top:auto;font-size:10.5px;color:var(--fg3);padding:0 8px;line-height:1.6}
+.favb svg{color:#c0395a}.heart.on svg{fill:var(--acc);color:var(--acc)}.pinned svg{width:12px;height:12px;color:var(--fg3)}
+.ib.love svg{fill:#c0395a;color:#c0395a}.chip svg{width:11px;height:11px;vertical-align:-1px}.chip b{font-weight:500;opacity:.6;margin-left:2px}
+/* ===== visor de adjuntos ===== */
+.attv{position:fixed;inset:0;z-index:300;background:rgba(10,8,9,.86);backdrop-filter:blur(8px);display:flex;flex-direction:column;opacity:0;transition:opacity .2s}
+.attv.on{opacity:1}
+.attv-top{display:flex;align-items:center;gap:8px;padding:12px 14px;padding-top:max(12px,env(safe-area-inset-top));border-bottom:1px solid rgba(255,255,255,.08);color:#F7F5E9}
+.attv-top b{font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.attv-top .btn{background:rgba(255,255,255,.06);color:#F7F5E9;border-color:rgba(255,255,255,.12)}
+.attv-ic svg{width:18px;height:18px;color:#c98a9a}
+.attv-body{flex:1;overflow:auto;padding:12px;-webkit-overflow-scrolling:touch}
+.attv-pages{display:flex;flex-direction:column;align-items:center;gap:12px}
+.attv-pages canvas{background:#fff;border-radius:4px;box-shadow:0 8px 30px rgba(0,0,0,.45);max-width:100%;height:auto!important}
+.attv-n{text-align:center;color:rgba(247,245,233,.5);font-size:11px;letter-spacing:.15em;text-transform:uppercase;padding:14px 0 30px}
+.attv-img{display:block;max-width:100%;max-height:100%;margin:auto;border-radius:6px}
+.attv-txt{background:#fff;color:#222;padding:20px;border-radius:6px;white-space:pre-wrap;font-size:12px;max-width:900px;margin:auto}
+.attv-msg{color:#F7F5E9;text-align:center;margin:12vh auto;max-width:340px;font-size:14px;line-height:1.5}
+.attv-big svg{width:46px;height:46px;color:#c98a9a;margin-bottom:10px}
+.attb{max-width:100%}.attb small{margin-left:4px}
+/* ===== account cards in the side panel ===== */
+.acb{border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,var(--wash),transparent 70%);overflow:hidden}
+.acb.vz{--acx:var(--acc)}.acb.hh{--acx:var(--hf)}
+.acb-h{display:flex;align-items:center;gap:10px;width:100%;padding:11px 10px 10px;text-align:left;border-bottom:1px solid var(--line);position:relative}
+.acb-h::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--acx)}
+.acb-av{width:34px;height:34px;border-radius:10px;flex:0 0 34px;display:grid;place-items:center;overflow:hidden;background:var(--acx);color:#fff;font-size:11px;letter-spacing:.08em}
+.acb-av img{width:100%;height:100%;object-fit:cover}.acb-av svg{width:22px;height:20px;color:#fff}
+.acb-t{min-width:0;flex:1}.acb-t b{display:block;white-space:nowrap;font-size:10.5px;letter-spacing:.18em;font-weight:600;color:var(--fg)}
+.acb-t small{display:block;font-size:10px;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;letter-spacing:-.01em}
+.acb-bd{display:inline-block;margin-top:5px;font-style:normal;font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;padding:2px 7px;border-radius:20px;border:1px solid var(--line2);color:var(--fg3)}
+.acb-ch svg{width:12px;height:12px;color:var(--fg3);transition:transform .2s}
+.acb.closed .acb-ch svg{transform:rotate(-90deg)}.acb.closed .acb-b{display:none}.acb.closed .acb-h{border-bottom:0}
+.acb-b{padding:6px}.acb .nav button.on{background:var(--wash2);color:var(--at);box-shadow:inset 2px 0 0 var(--acx)}
+.acb-cap{display:block;font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--fg3);padding:10px 10px 4px}
+.acb .al{padding:6px 10px}.acb .al .amk{min-width:20px;height:18px;font-size:9px}
+.ale{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ale i{font-style:normal;color:var(--fg3);font-size:11px}
+.acb-off{padding:12px 12px 14px}.acb-off p{font-size:11.5px;color:var(--fg3);line-height:1.5;margin:0 0 10px}
+.lh-acct{display:block;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);font-family:inherit;margin-top:3px}
+.lh-acct.ms{color:var(--fg2)}
+.acb.hh .acb-av{color:var(--onh)}.acb.hh .acb-av svg{color:var(--onh)}
 .dot{display:inline-block;width:6px;height:6px;border-radius:1.5px;background:var(--acc);margin-right:6px;vertical-align:1px}
 
 main{position:relative;overflow:hidden;height:100%}
@@ -658,7 +696,7 @@ function footHTML(){return `<span class="dot"></span>${t('demo')}<br>${t('demo_n
 const T={
 es:{mail:'Correo',inbox:'Bandeja',dash:'Panel',track:'Seguimiento',tpl:'Plantillas',set:'Ajustes',compose:'Redactar',all:'Todo',
  search:'Buscar correos, personas, pedidos…',folders:'Carpetas',labels:'Etiquetas',
- fo_inbox:'Bandeja de entrada',fo_star:'Destacados',fo_snz:'Pospuestos',fo_drafts:'Borradores',fo_sent:'Enviados',fo_sched:'Programados',fo_archive:'Archivo',fo_spam:'Spam',fo_trash:'Papelera',
+ fo_inbox:'Bandeja de entrada',fo_star:'Favoritos',fo_snz:'Pospuestos',fo_drafts:'Borradores',fo_sent:'Enviados',fo_sched:'Programados',fo_archive:'Archivo',fo_spam:'Spam',fo_trash:'Papelera',
  f_all:'Todos',f_pri:'Prioridad',f_unread:'Sin leer',f_prov:'Proveedores',f_cli:'Clientes',f_ped:'Pedidos',f_col:'Colaboraciones',f_otr:'Otros',
  pulse:'Pulso del día',pulse_btn:'Resumir mi bandeja con IA',pulse_def:'{n} correos sin leer · {p} con prioridad · {w} esperando tu respuesta.',
  reply:'Responder',fwd:'Reenviar',arch:'Archivar',del:'Eliminar',snooze:'Posponer',star:'Destacar',unread:'Marcar no leído',spam:'Es spam',notspam:'No es spam',restore:'Restaurar',more:'Más',
@@ -705,7 +743,7 @@ es:{mail:'Correo',inbox:'Bandeja',dash:'Panel',track:'Seguimiento',tpl:'Plantill
  sec_ago:'ahora',min:'min',h:'h',yesterday:'ayer',days:'d'},
 bn:{mail:'মেইল',inbox:'ইনবক্স',dash:'ড্যাশবোর্ড',track:'ট্র্যাকিং',tpl:'টেমপ্লেট',set:'সেটিংস',compose:'নতুন মেইল',all:'সব',
  search:'মেইল, মানুষ, অর্ডার খুঁজুন…',folders:'ফোল্ডার',labels:'লেবেল',
- fo_inbox:'ইনবক্স',fo_star:'স্টার করা',fo_snz:'পরে দেখব',fo_drafts:'ড্রাফট',fo_sent:'পাঠানো',fo_sched:'শিডিউল করা',fo_archive:'আর্কাইভ',fo_spam:'স্প্যাম',fo_trash:'ট্র্যাশ',
+ fo_inbox:'ইনবক্স',fo_star:'ফেভারিট',fo_snz:'পরে দেখব',fo_drafts:'ড্রাফট',fo_sent:'পাঠানো',fo_sched:'শিডিউল করা',fo_archive:'আর্কাইভ',fo_spam:'স্প্যাম',fo_trash:'ট্র্যাশ',
  f_all:'সব',f_pri:'জরুরি',f_unread:'না পড়া',f_prov:'সাপ্লায়ার',f_cli:'ক্লায়েন্ট',f_ped:'অর্ডার',f_col:'কোলাবোরেশন',f_otr:'অন্যান্য',
  pulse:'আজকের অবস্থা',pulse_btn:'AI দিয়ে ইনবক্সের সারাংশ',pulse_def:'{n}টা না পড়া মেইল · {p}টা জরুরি · {w}টা তোমার উত্তরের অপেক্ষায়।',
  reply:'উত্তর',fwd:'ফরোয়ার্ড',arch:'আর্কাইভ',del:'মুছুন',snooze:'পরে দেখব',star:'স্টার',unread:'না পড়া করো',spam:'স্প্যাম',notspam:'স্প্যাম না',restore:'ফেরত আনো',more:'আরও',
@@ -751,7 +789,7 @@ bn:{mail:'মেইল',inbox:'ইনবক্স',dash:'ড্যাশবো�
  safe_t:'নিরাপত্তা চেক',safe_ok:'প্রতারণার কোনো চিহ্ন নেই।',safe_bad:'সাবধান: প্রতারণা মনে হচ্ছে।',safe_mid:'ধীরে দেখে নাও।',
  sec_ago:'এখন',min:'মি',h:'ঘ',yesterday:'গতকাল',days:'দি'}
 };
-Object.assign(T.es,{c_attach:'Adjuntar',att_big:'Máximo 2,8 MB de adjuntos por correo',ck_t:'Antes de enviar',ck_fix:'Corregir',ck_go:'Enviar igualmente',ck_to:'Falta el destinatario',ck_bad:'Este correo no parece válido:',ck_att:'Dices que adjuntas algo, pero no hay ningún archivo adjunto',ck_att_d:'Pulsa «Adjuntar» para añadirlo.',ck_link:'Hablas de un enlace, pero no hay ningún enlace en el correo',ck_sub:'El correo no tiene asunto',ck_body:'El correo está vacío',ck_ph:'Queda un hueco por rellenar:',ck_ph_d:'Cámbialo por el dato real antes de enviar.',ck_name:'Saludas a «{g}», pero se lo envías a {r}',ck_name_d:'¿Es la persona correcta?',ck_id:'Hablas de Vincentoro pero envías desde tu correo personal. ¿Mejor desde {a}?',ck_id_d:'Cambia el remitente en «De».',ck_when:'Dices «hoy/mañana» pero el envío está programado: revisa que la fecha siga teniendo sentido.',to_ph:'Nombre o correo',to_favs:'Favoritos',to_freq:'Escribes a menudo a',c_add:'Añadir contacto',c_fav:'Marcar como favorito',c_bad:'Ese correo no parece válido',c_saved:'Contacto guardado',dg_first:'Lo primero',dg_none:'Nada urgente: ninguna persona espera tu respuesta',dg_people:'Personas que te escriben',dg_wait:'Esperas respuesta de',dg_bill:'Facturas, pedidos y envíos',dg_sec:'Cuentas y seguridad',dg_promo:'Publicidad y avisos automáticos',dg_readall:'Marcar leídos',dg_note:'calculado con tus correos reales, sin inventar nada',sw_love:'Me encanta',sw_star:'Destacar',sw_pin:'Fijar',sw_sure:'¿Seguro?',sw_starred:'Destacado ★',sw_unstarred:'Ya no está destacado',sw_pinned:'Fijado arriba',sw_unpinned:'Desfijado',av_style:'Animación',av_sway:'Cabeza',av_flip:'Moneda Vincentoro ↔ Hanif',hl_chip:'Dar formato Vincentoro',hl_short:'Formato',hl_done:'Listo: negritas y vino aplicados',sw_fav:'Favorito',sw_read:'Leído / no leído',sw_arch:'Archivar',sw_faved:'Añadido a favoritos ♥',sw_unfaved:'Quitado de favoritos',sw_help:'Desliza un correo: → me encanta · destacar · fijar   ← responder · reenviar · borrar',upd:'Nueva versión instalada',sg_t:'Alias que te recomiendo crear',sg_d:'Pulsa «Crear en GoDaddy»: se copia el nombre y se abre la página de alias. Allí: Add Alias → pega el nombre → Save. Vuelve aquí y pulsa «Ya los creé».',sg_copy:'Copiar nombre',sg_create:'Crear en GoDaddy',sg_copied:'copiado',sg_s1:'En GoDaddy: Admin → Email Aliases → Add Alias, pega el nombre y guarda.',sg_s2:'Vuelve aquí y pulsa «Ya los creé»: aparecerán solos en tu lista (a veces tarda unos minutos).',sg_s3:'Una sola vez: en Exchange activa «Turn on sending from aliases» (Settings → Mail flow) para poder enviar desde ellos.',sg_done:'Ya los creé',sg_send:'Activar envío desde alias',refresh:'Actualizar',refreshed:'Actualizado',hl_opt:'La IA resalta lo importante al enviar (negrita y color vino)',hl_btn:'Resaltar con IA',hl_doing:'La IA está resaltando lo importante…',hl_fail:'No se pudo resaltar (conecta la IA)',f_bold:'Negrita',f_wine:'Color vino',f_clear:'Quitar formato',c_ph:'Escribe tu correo…',g_morning:'Buenos días',g_after:'Buenas tardes',g_night:'Buenas noches',g_wait:'esperando respuesta',g_sum:'Resumen del día',filters:'Filtros',al_count:'direcciones',al_auto:'se leen solas de Microsoft y de tus correos',al_seen:'Recibe correo',av_def_s:'Animación Vincentoro de serie · puedes subir otra',av_def_h:'Tu monograma animado · puedes subir otra',profile:'Perfil y fotos',profile_d:'Tu foto aparece en el menú, al redactar, en los enviados y en la firma «Tarjeta». Puede ser una foto o un GIF animado.',av_hint:'JPG, PNG o GIF animado',av_up:'Subir foto',av_change:'Cambiar',av_ok:'Foto guardada',av_rm:'Foto quitada',av_big:'El GIF es muy grande (máx. 2,5 MB)',al_color:'Color de la bandeja',read_all:'Marcar leídos',read_done:'marcados como leídos',sg_anim:'Animada',sg_card:'Tarjeta con foto',sg_classic:'Clásica',sg_min:'Mínima',sg_play:'Ver animación',sg_anim_note:'Animación de 2 s que termina en la firma completa. En Outlook de escritorio se ve fija, sin perder nada.',sg_card_note:'Sube tu foto en Ajustes → Perfil para verla aquí.',menu:'Menú',accounts2:'Cuentas',add_acct:'Añadir cuenta (Gmail, iCloud…)',soon:'pronto',ms365:'Microsoft 365',tools:'Herramientas',al_status_ok:'Activo en Microsoft',al_status_wait:'Falta crearlo en GoDaddy',al_check:'Comprobar',al_edit:'Editar alias',al_how1:'Pulsa «Abrir GoDaddy» → Admin → Email aliases → Add alias, con el mismo nombre.',al_how2:'Vuelve aquí y pulsa «Comprobar»: aparecerá como activo.',al_label:'Nombre visible',al_checked:'Alias actualizados',
+Object.assign(T.es,{f_star:'Destacados',f_love:'Me encanta',f_z:'Vincentoro',f_ms:'Hanif',al_status_z:'Activo en Zoho',fav_star:'Destacados',fav_love:'Me encanta',fav_pin:'Fijados',all_accts:'Todas las cuentas',all_sent:'Todos los enviados',aliases:'Alias',z_not:'Conecta tu cuenta de Zoho para ver aquí contacto@vincentoro.com y sus alias.',z_connect:'Conectar Zoho',c_attach:'Adjuntar',att_big:'Máximo 2,8 MB de adjuntos por correo',ck_t:'Antes de enviar',ck_fix:'Corregir',ck_go:'Enviar igualmente',ck_to:'Falta el destinatario',ck_bad:'Este correo no parece válido:',ck_att:'Dices que adjuntas algo, pero no hay ningún archivo adjunto',ck_att_d:'Pulsa «Adjuntar» para añadirlo.',ck_link:'Hablas de un enlace, pero no hay ningún enlace en el correo',ck_sub:'El correo no tiene asunto',ck_body:'El correo está vacío',ck_ph:'Queda un hueco por rellenar:',ck_ph_d:'Cámbialo por el dato real antes de enviar.',ck_name:'Saludas a «{g}», pero se lo envías a {r}',ck_name_d:'¿Es la persona correcta?',ck_id:'Hablas de Vincentoro pero envías desde tu correo personal. ¿Mejor desde {a}?',ck_id_d:'Cambia el remitente en «De».',ck_when:'Dices «hoy/mañana» pero el envío está programado: revisa que la fecha siga teniendo sentido.',to_ph:'Nombre o correo',to_favs:'Favoritos',to_freq:'Escribes a menudo a',c_add:'Añadir contacto',c_fav:'Marcar como favorito',c_bad:'Ese correo no parece válido',c_saved:'Contacto guardado',dg_first:'Lo primero',dg_none:'Nada urgente: ninguna persona espera tu respuesta',dg_people:'Personas que te escriben',dg_wait:'Esperas respuesta de',dg_bill:'Facturas, pedidos y envíos',dg_sec:'Cuentas y seguridad',dg_promo:'Publicidad y avisos automáticos',dg_readall:'Marcar leídos',dg_note:'calculado con tus correos reales, sin inventar nada',sw_love:'Me encanta',sw_star:'Destacar',sw_pin:'Fijar',sw_sure:'¿Seguro?',sw_starred:'Destacado ★',sw_unstarred:'Ya no está destacado',sw_pinned:'Fijado arriba',sw_unpinned:'Desfijado',av_style:'Animación',av_sway:'Cabeza',av_flip:'Moneda Vincentoro ↔ Hanif',hl_chip:'Dar formato Vincentoro',hl_short:'Formato',hl_done:'Listo: negritas y vino aplicados',sw_fav:'Favorito',sw_read:'Leído / no leído',sw_arch:'Archivar',sw_faved:'Añadido a favoritos ♥',sw_unfaved:'Quitado de favoritos',sw_help:'Desliza un correo: → me encanta · destacar · fijar   ← responder · reenviar · borrar',upd:'Nueva versión instalada',sg_t:'Alias que te recomiendo crear',sg_d:'Pulsa «Crear en GoDaddy»: se copia el nombre y se abre la página de alias. Allí: Add Alias → pega el nombre → Save. Vuelve aquí y pulsa «Ya los creé».',sg_copy:'Copiar nombre',sg_create:'Crear en GoDaddy',sg_copied:'copiado',sg_s1:'En GoDaddy: Admin → Email Aliases → Add Alias, pega el nombre y guarda.',sg_s2:'Vuelve aquí y pulsa «Ya los creé»: aparecerán solos en tu lista (a veces tarda unos minutos).',sg_s3:'Una sola vez: en Exchange activa «Turn on sending from aliases» (Settings → Mail flow) para poder enviar desde ellos.',sg_done:'Ya los creé',sg_send:'Activar envío desde alias',refresh:'Actualizar',refreshed:'Actualizado',hl_opt:'La IA resalta lo importante al enviar (negrita y color vino)',hl_btn:'Resaltar con IA',hl_doing:'La IA está resaltando lo importante…',hl_fail:'No se pudo resaltar (conecta la IA)',f_bold:'Negrita',f_wine:'Color vino',f_clear:'Quitar formato',c_ph:'Escribe tu correo…',g_morning:'Buenos días',g_after:'Buenas tardes',g_night:'Buenas noches',g_wait:'esperando respuesta',g_sum:'Resumen del día',filters:'Filtros',al_count:'direcciones',al_auto:'se leen solas de Microsoft y de tus correos',al_seen:'Recibe correo',av_def_s:'Animación Vincentoro de serie · puedes subir otra',av_def_h:'Tu monograma animado · puedes subir otra',profile:'Perfil y fotos',profile_d:'Tu foto aparece en el menú, al redactar, en los enviados y en la firma «Tarjeta». Puede ser una foto o un GIF animado.',av_hint:'JPG, PNG o GIF animado',av_up:'Subir foto',av_change:'Cambiar',av_ok:'Foto guardada',av_rm:'Foto quitada',av_big:'El GIF es muy grande (máx. 2,5 MB)',al_color:'Color de la bandeja',read_all:'Marcar leídos',read_done:'marcados como leídos',sg_anim:'Animada',sg_card:'Tarjeta con foto',sg_classic:'Clásica',sg_min:'Mínima',sg_play:'Ver animación',sg_anim_note:'Animación de 2 s que termina en la firma completa. En Outlook de escritorio se ve fija, sin perder nada.',sg_card_note:'Sube tu foto en Ajustes → Perfil para verla aquí.',menu:'Menú',accounts2:'Cuentas',add_acct:'Añadir cuenta (Gmail, iCloud…)',soon:'pronto',ms365:'Microsoft 365',tools:'Herramientas',al_status_ok:'Activo en Microsoft',al_status_wait:'Falta crearlo en GoDaddy',al_check:'Comprobar',al_edit:'Editar alias',al_how1:'Pulsa «Abrir GoDaddy» → Admin → Email aliases → Add alias, con el mismo nombre.',al_how2:'Vuelve aquí y pulsa «Comprobar»: aparecerá como activo.',al_label:'Nombre visible',al_checked:'Alias actualizados',
 inboxes:'Bandejas',all_inb:'Todas',add_alias:'Añadir alias',al_local:'Nombre del alias',al_desc:'Para qué es',al_id:'Identidad',al_note:'Microsoft no deja crear alias desde apps externas. Créalo en GoDaddy (Email y Office → Admin → Email aliases) y añádelo aquí: tendrá su propia bandeja, firma y color.',al_open:'Abrir GoDaddy',al_added:'Alias añadido',al_main:'Principal',al_rm:'Quitar de la app',
 auto:'Automatización',people:'Contactos',moreTab:'Más',pinned:'Fijados',today:'Hoy',yest:'Ayer',older:'Anteriores',pin:'Fijar',unpin:'Quitar',fav:'Favorito',favs:'Favoritos',
  only_from:'Solo de',clear:'Quitar',write:'Escribir',see_mails:'Ver correos',p_mails:'correos',p_last:'último',p_sub:'Marca con el corazón a quien más te importa: aparece arriba en tu bandeja.',
@@ -764,7 +802,7 @@ auto:'Automatización',people:'Contactos',moreTab:'Más',pinned:'Fijados',today:
  detected:'Detectado',bm_t:'Emails de marca',bm_p:'Se envían solos desde pedidos@ con el diseño Vincentoro.',bm_order:'Confirmación de pedido',bm_ship:'Pedido enviado',bm_club:'Bienvenida Vincentoro Club',
  step_alias:'Crear los alias en GoDaddy',step_aliasd:'Email y Office → Admin → Email aliases → Add alias: santoro@, pedidos@, club@, hola@. Hoy solo existe contacto@.',
  step_send:'Activar «enviar desde alias»',step_sendd:'Exchange admin center → Settings → Mail flow → «Turn on sending from aliases». Por eso Spark no podía enviar desde santoro@.',done:'Hecho'});
-Object.assign(T.bn,{c_attach:'ফাইল যোগ',att_big:'একটা মেইলে সর্বোচ্চ ২.৮ MB ফাইল',ck_t:'পাঠানোর আগে',ck_fix:'ঠিক করি',ck_go:'তবুও পাঠাও',ck_to:'কাকে পাঠাবে লেখা নেই',ck_bad:'এই ইমেইলটা ঠিক মনে হচ্ছে না:',ck_att:'লিখেছ কিছু সংযুক্ত করেছ, কিন্তু কোনো ফাইল যোগ করা হয়নি',ck_att_d:'«ফাইল যোগ» চেপে যোগ করো।',ck_link:'লিংকের কথা বলেছ, কিন্তু মেইলে কোনো লিংক নেই',ck_sub:'মেইলের বিষয় (Asunto) নেই',ck_body:'মেইল খালি',ck_ph:'একটা ফাঁকা জায়গা রয়ে গেছে:',ck_ph_d:'পাঠানোর আগে আসল তথ্য বসাও।',ck_name:'«{g}»-কে সম্বোধন করেছ, কিন্তু পাঠাচ্ছ {r}-কে',ck_name_d:'ঠিক মানুষ তো?',ck_id:'Vincentoro-র কথা লিখছ কিন্তু ব্যক্তিগত ঠিকানা থেকে পাঠাচ্ছ। {a} থেকে পাঠালে ভালো হয়?',ck_id_d:'«De» থেকে বদলাও।',ck_when:'«আজ/কাল» লিখেছ কিন্তু মেইল পরে পাঠানো হবে: তারিখটা মিলিয়ে দেখো।',to_ph:'নাম বা ইমেইল',to_favs:'ফেভারিট',to_freq:'যাদের প্রায়ই লেখো',c_add:'কন্টাক্ট যোগ করো',c_fav:'ফেভারিট করো',c_bad:'ইমেইলটা ঠিক মনে হচ্ছে না',c_saved:'কন্টাক্ট সেভ হয়েছে',dg_first:'সবার আগে',dg_none:'জরুরি কিছু নেই: কোনো মানুষ তোমার উত্তরের অপেক্ষায় নেই',dg_people:'মানুষ যারা লিখেছে',dg_wait:'যাদের উত্তরের অপেক্ষায় আছো',dg_bill:'বিল, অর্ডার আর ডেলিভারি',dg_sec:'অ্যাকাউন্ট আর নিরাপত্তা',dg_promo:'বিজ্ঞাপন আর অটোমেটিক নোটিশ',dg_readall:'সব পড়া',dg_note:'তোমার আসল মেইল থেকে হিসাব, কিছু বানানো নয়',sw_love:'ভালোবাসা',sw_star:'স্টার',sw_pin:'পিন',sw_sure:'নিশ্চিত?',sw_starred:'স্টার দেওয়া হয়েছে ★',sw_unstarred:'স্টার সরানো হয়েছে',sw_pinned:'উপরে পিন করা হয়েছে',sw_unpinned:'পিন সরানো হয়েছে',av_style:'অ্যানিমেশন',av_sway:'মাথা দোলানো',av_flip:'কয়েন Vincentoro ↔ Hanif',hl_chip:'Vincentoro ফরম্যাট দাও',hl_short:'ফরম্যাট',hl_done:'হয়ে গেছে: বোল্ড আর ওয়াইন রং বসানো হয়েছে',sw_fav:'ফেভারিট',sw_read:'পড়া / না-পড়া',sw_arch:'আর্কাইভ',sw_faved:'ফেভারিটে যোগ হয়েছে ♥',sw_unfaved:'ফেভারিট থেকে সরানো হয়েছে',sw_help:'মেইল সোয়াইপ করো: → ভালোবাসা · স্টার · পিন   ← উত্তর · ফরওয়ার্ড · মুছো',upd:'নতুন ভার্সন চলে এসেছে',sg_t:'যে এলিয়াসগুলো বানাতে বলছি',sg_d:'«GoDaddy-তে বানাও» চাপো: নামটা কপি হয়ে GoDaddy-র এলিয়াস পেজ খুলবে। সেখানে Add Alias → নাম পেস্ট → Save। ফিরে এসে «বানিয়েছি» চাপো।',sg_copy:'নাম কপি',sg_create:'GoDaddy-তে বানাও',sg_copied:'কপি হয়েছে',sg_s1:'GoDaddy-তে: Admin → Email Aliases → Add Alias, নাম পেস্ট করে Save।',sg_s2:'এখানে ফিরে «বানিয়েছি» চাপো: লিস্টে নিজে থেকে চলে আসবে (কখনো কয়েক মিনিট লাগে)।',sg_s3:'একবারই: Exchange-এ «Turn on sending from aliases» চালু করো (Settings → Mail flow), তাহলে ওগুলো থেকে মেইল পাঠাতে পারবে।',sg_done:'বানিয়েছি',sg_send:'এলিয়াস থেকে পাঠানো চালু করো',refresh:'রিফ্রেশ',refreshed:'আপডেট হয়েছে',hl_opt:'পাঠানোর সময় IA জরুরি অংশ বোল্ড ও ওয়াইন রঙে করবে',hl_btn:'IA দিয়ে হাইলাইট',hl_doing:'IA জরুরি অংশ হাইলাইট করছে…',hl_fail:'হাইলাইট হয়নি (IA কানেক্ট করো)',f_bold:'বোল্ড',f_wine:'ওয়াইন রং',f_clear:'ফরম্যাট মুছো',c_ph:'মেইল লেখো…',g_morning:'শুভ সকাল',g_after:'শুভ বিকাল',g_night:'শুভ রাত্রি',g_wait:'উত্তরের অপেক্ষায়',g_sum:'আজকের সারাংশ',filters:'ফিল্টার',al_count:'টা ঠিকানা',al_auto:'Microsoft আর তোমার মেইল থেকে নিজে থেকেই আসে',al_seen:'মেইল আসে',av_def_s:'Vincentoro অ্যানিমেশন দেওয়া আছে · চাইলে অন্যটা দাও',av_def_h:'তোমার মনোগ্রাম পাঠাও, আমি অ্যানিমেট করে দেব',profile:'প্রোফাইল ও ছবি',profile_d:'তোমার ছবি মেনুতে, মেইল লেখার সময়, পাঠানো মেইলে আর «কার্ড» সিগনেচারে দেখাবে। ছবি বা অ্যানিমেটেড GIF—দুটোই চলবে।',av_hint:'JPG, PNG বা অ্যানিমেটেড GIF',av_up:'ছবি দাও',av_change:'বদলাও',av_ok:'ছবি সেভ হয়েছে',av_rm:'ছবি সরানো হয়েছে',av_big:'GIF অনেক বড় (সর্বোচ্চ ২.৫ MB)',al_color:'ইনবক্সের রং',read_all:'সব পড়া হয়েছে',read_done:'টা পড়া হিসেবে চিহ্নিত',sg_anim:'অ্যানিমেটেড',sg_card:'ছবিসহ কার্ড',sg_classic:'ক্লাসিক',sg_min:'মিনিমাল',sg_play:'অ্যানিমেশন দেখো',sg_anim_note:'২ সেকেন্ডের অ্যানিমেশন, শেষে পুরো সিগনেচার থেকে যায়। Outlook ডেস্কটপে স্থির দেখায়, কিছু হারায় না।',sg_card_note:'ছবি দেখাতে সেটিংস → প্রোফাইলে ছবি দাও।',menu:'মেনু',accounts2:'অ্যাকাউন্ট',add_acct:'অ্যাকাউন্ট যোগ (Gmail, iCloud…)',soon:'শীঘ্রই',ms365:'Microsoft 365',tools:'টুলস',al_status_ok:'Microsoft-এ চালু',al_status_wait:'GoDaddy-তে বানানো বাকি',al_check:'চেক করো',al_edit:'এলিয়াস এডিট',al_how1:'«GoDaddy খোলো» চাপো → Admin → Email aliases → Add alias, একই নাম দিয়ে।',al_how2:'এখানে ফিরে «চেক করো» চাপো: চালু দেখাবে।',al_label:'দেখানোর নাম',al_checked:'এলিয়াস আপডেট হয়েছে',
+Object.assign(T.bn,{f_star:'স্টার',f_love:'লাভ',f_z:'Vincentoro',f_ms:'Hanif',al_status_z:'Zoho-তে চালু',fav_star:'স্টার',fav_love:'লাভ',fav_pin:'পিন',all_accts:'সব অ্যাকাউন্ট',all_sent:'সব পাঠানো',aliases:'এলিয়াস',z_not:'Zoho অ্যাকাউন্ট কানেক্ট করলে contacto@vincentoro.com আর তার এলিয়াসগুলো এখানে আসবে।',z_connect:'Zoho কানেক্ট করো',c_attach:'ফাইল যোগ',att_big:'একটা মেইলে সর্বোচ্চ ২.৮ MB ফাইল',ck_t:'পাঠানোর আগে',ck_fix:'ঠিক করি',ck_go:'তবুও পাঠাও',ck_to:'কাকে পাঠাবে লেখা নেই',ck_bad:'এই ইমেইলটা ঠিক মনে হচ্ছে না:',ck_att:'লিখেছ কিছু সংযুক্ত করেছ, কিন্তু কোনো ফাইল যোগ করা হয়নি',ck_att_d:'«ফাইল যোগ» চেপে যোগ করো।',ck_link:'লিংকের কথা বলেছ, কিন্তু মেইলে কোনো লিংক নেই',ck_sub:'মেইলের বিষয় (Asunto) নেই',ck_body:'মেইল খালি',ck_ph:'একটা ফাঁকা জায়গা রয়ে গেছে:',ck_ph_d:'পাঠানোর আগে আসল তথ্য বসাও।',ck_name:'«{g}»-কে সম্বোধন করেছ, কিন্তু পাঠাচ্ছ {r}-কে',ck_name_d:'ঠিক মানুষ তো?',ck_id:'Vincentoro-র কথা লিখছ কিন্তু ব্যক্তিগত ঠিকানা থেকে পাঠাচ্ছ। {a} থেকে পাঠালে ভালো হয়?',ck_id_d:'«De» থেকে বদলাও।',ck_when:'«আজ/কাল» লিখেছ কিন্তু মেইল পরে পাঠানো হবে: তারিখটা মিলিয়ে দেখো।',to_ph:'নাম বা ইমেইল',to_favs:'ফেভারিট',to_freq:'যাদের প্রায়ই লেখো',c_add:'কন্টাক্ট যোগ করো',c_fav:'ফেভারিট করো',c_bad:'ইমেইলটা ঠিক মনে হচ্ছে না',c_saved:'কন্টাক্ট সেভ হয়েছে',dg_first:'সবার আগে',dg_none:'জরুরি কিছু নেই: কোনো মানুষ তোমার উত্তরের অপেক্ষায় নেই',dg_people:'মানুষ যারা লিখেছে',dg_wait:'যাদের উত্তরের অপেক্ষায় আছো',dg_bill:'বিল, অর্ডার আর ডেলিভারি',dg_sec:'অ্যাকাউন্ট আর নিরাপত্তা',dg_promo:'বিজ্ঞাপন আর অটোমেটিক নোটিশ',dg_readall:'সব পড়া',dg_note:'তোমার আসল মেইল থেকে হিসাব, কিছু বানানো নয়',sw_love:'ভালোবাসা',sw_star:'স্টার',sw_pin:'পিন',sw_sure:'নিশ্চিত?',sw_starred:'স্টার দেওয়া হয়েছে ★',sw_unstarred:'স্টার সরানো হয়েছে',sw_pinned:'উপরে পিন করা হয়েছে',sw_unpinned:'পিন সরানো হয়েছে',av_style:'অ্যানিমেশন',av_sway:'মাথা দোলানো',av_flip:'কয়েন Vincentoro ↔ Hanif',hl_chip:'Vincentoro ফরম্যাট দাও',hl_short:'ফরম্যাট',hl_done:'হয়ে গেছে: বোল্ড আর ওয়াইন রং বসানো হয়েছে',sw_fav:'ফেভারিট',sw_read:'পড়া / না-পড়া',sw_arch:'আর্কাইভ',sw_faved:'ফেভারিটে যোগ হয়েছে ♥',sw_unfaved:'ফেভারিট থেকে সরানো হয়েছে',sw_help:'মেইল সোয়াইপ করো: → ভালোবাসা · স্টার · পিন   ← উত্তর · ফরওয়ার্ড · মুছো',upd:'নতুন ভার্সন চলে এসেছে',sg_t:'যে এলিয়াসগুলো বানাতে বলছি',sg_d:'«GoDaddy-তে বানাও» চাপো: নামটা কপি হয়ে GoDaddy-র এলিয়াস পেজ খুলবে। সেখানে Add Alias → নাম পেস্ট → Save। ফিরে এসে «বানিয়েছি» চাপো।',sg_copy:'নাম কপি',sg_create:'GoDaddy-তে বানাও',sg_copied:'কপি হয়েছে',sg_s1:'GoDaddy-তে: Admin → Email Aliases → Add Alias, নাম পেস্ট করে Save।',sg_s2:'এখানে ফিরে «বানিয়েছি» চাপো: লিস্টে নিজে থেকে চলে আসবে (কখনো কয়েক মিনিট লাগে)।',sg_s3:'একবারই: Exchange-এ «Turn on sending from aliases» চালু করো (Settings → Mail flow), তাহলে ওগুলো থেকে মেইল পাঠাতে পারবে।',sg_done:'বানিয়েছি',sg_send:'এলিয়াস থেকে পাঠানো চালু করো',refresh:'রিফ্রেশ',refreshed:'আপডেট হয়েছে',hl_opt:'পাঠানোর সময় IA জরুরি অংশ বোল্ড ও ওয়াইন রঙে করবে',hl_btn:'IA দিয়ে হাইলাইট',hl_doing:'IA জরুরি অংশ হাইলাইট করছে…',hl_fail:'হাইলাইট হয়নি (IA কানেক্ট করো)',f_bold:'বোল্ড',f_wine:'ওয়াইন রং',f_clear:'ফরম্যাট মুছো',c_ph:'মেইল লেখো…',g_morning:'শুভ সকাল',g_after:'শুভ বিকাল',g_night:'শুভ রাত্রি',g_wait:'উত্তরের অপেক্ষায়',g_sum:'আজকের সারাংশ',filters:'ফিল্টার',al_count:'টা ঠিকানা',al_auto:'Microsoft আর তোমার মেইল থেকে নিজে থেকেই আসে',al_seen:'মেইল আসে',av_def_s:'Vincentoro অ্যানিমেশন দেওয়া আছে · চাইলে অন্যটা দাও',av_def_h:'তোমার মনোগ্রাম পাঠাও, আমি অ্যানিমেট করে দেব',profile:'প্রোফাইল ও ছবি',profile_d:'তোমার ছবি মেনুতে, মেইল লেখার সময়, পাঠানো মেইলে আর «কার্ড» সিগনেচারে দেখাবে। ছবি বা অ্যানিমেটেড GIF—দুটোই চলবে।',av_hint:'JPG, PNG বা অ্যানিমেটেড GIF',av_up:'ছবি দাও',av_change:'বদলাও',av_ok:'ছবি সেভ হয়েছে',av_rm:'ছবি সরানো হয়েছে',av_big:'GIF অনেক বড় (সর্বোচ্চ ২.৫ MB)',al_color:'ইনবক্সের রং',read_all:'সব পড়া হয়েছে',read_done:'টা পড়া হিসেবে চিহ্নিত',sg_anim:'অ্যানিমেটেড',sg_card:'ছবিসহ কার্ড',sg_classic:'ক্লাসিক',sg_min:'মিনিমাল',sg_play:'অ্যানিমেশন দেখো',sg_anim_note:'২ সেকেন্ডের অ্যানিমেশন, শেষে পুরো সিগনেচার থেকে যায়। Outlook ডেস্কটপে স্থির দেখায়, কিছু হারায় না।',sg_card_note:'ছবি দেখাতে সেটিংস → প্রোফাইলে ছবি দাও।',menu:'মেনু',accounts2:'অ্যাকাউন্ট',add_acct:'অ্যাকাউন্ট যোগ (Gmail, iCloud…)',soon:'শীঘ্রই',ms365:'Microsoft 365',tools:'টুলস',al_status_ok:'Microsoft-এ চালু',al_status_wait:'GoDaddy-তে বানানো বাকি',al_check:'চেক করো',al_edit:'এলিয়াস এডিট',al_how1:'«GoDaddy খোলো» চাপো → Admin → Email aliases → Add alias, একই নাম দিয়ে।',al_how2:'এখানে ফিরে «চেক করো» চাপো: চালু দেখাবে।',al_label:'দেখানোর নাম',al_checked:'এলিয়াস আপডেট হয়েছে',
 inboxes:'ইনবক্সগুলো',all_inb:'সব',add_alias:'এলিয়াস যোগ',al_local:'এলিয়াসের নাম',al_desc:'কীসের জন্য',al_id:'পরিচয়',al_note:'Microsoft বাইরের অ্যাপ থেকে এলিয়াস বানাতে দেয় না। GoDaddy-তে বানাও (Email & Office → Admin → Email aliases), তারপর এখানে যোগ করো: নিজের ইনবক্স, সিগনেচার আর রং পাবে।',al_open:'GoDaddy খোলো',al_added:'এলিয়াস যোগ হয়েছে',al_main:'প্রধান',al_rm:'অ্যাপ থেকে সরাও',
 auto:'অটোমেশন',people:'কন্টাক্ট',moreTab:'আরও',pinned:'পিন করা',today:'আজ',yest:'গতকাল',older:'আগের',pin:'পিন',unpin:'পিন সরাও',fav:'প্রিয়',favs:'প্রিয়',
  only_from:'শুধু',clear:'সরাও',write:'লেখো',see_mails:'মেইল দেখো',p_mails:'মেইল',p_last:'শেষ',p_sub:'যাদের বেশি দরকার তাদের হার্ট দাও: ইনবক্সের একদম উপরে দেখাবে।',
@@ -815,7 +853,7 @@ let mails=[
   sub:'Cajas personalizadas con 20 % de descuento',body:'Cajas rígidas con tu logo desde 0,90 €/ud. Pedido mínimo 500 unidades.'})
 ];
 mails.find(m=>m.id==='m2').pin=true;mails.find(m=>m.id==='m3').pin=true;
-let favs=LS.get('favs',['comercial@pertegaz.demo','taller@lavespita.demo','james@showroom.demo','lucia.martin@correo.demo']);
+let loves=[];let favs=LS.get('favs',['comercial@pertegaz.demo','taller@lavespita.demo','james@showroom.demo','lucia.martin@correo.demo']);
 let rules=LS.get('rules',[
  {id:'r1',on:true,name:'Pedido web → confirmación Vincentoro',w:'order',wv:'',d:'brand',dv:'order',mode:'send',runs:12,last:ago(190)},
  {id:'r2',on:true,name:'Pedido enviado → aviso al cliente',w:'ship',wv:'',d:'brand',dv:'ship',mode:'send',runs:9,last:ago(60*20)},
@@ -868,7 +906,7 @@ let sigs={santoro:{st:'anim',n:'Hanif Hawlader',r:'Fundador',e:'santoro@hanifhaw
 templates=LS.get('templates',templates);sigs=LS.get('sigs',sigs);
 const persist=()=>{LS.set('templates',templates);LS.set('sigs',sigs);hook('prefs')};
 
-const S={alias:null,contact:null,view:'mail',folder:'inbox',filter:'all',ident:'all',sel:null,q:'',openRow:'s1',pulse:null,ai:{},
+const S={acClosed:(()=>{try{return JSON.parse(localStorage.getItem('sm2_acClosed')||'{}')}catch(e){return {}}})(),acct:null,alias:null,contact:null,view:'mail',folder:'inbox',filter:'all',ident:'all',sel:null,q:'',openRow:'s1',pulse:null,ai:{},
  theme:LS.get('theme','auto'),undoSec:LS.get('undo',6),notif:LS.get('notif',true),ask:''};
 
 /* ================= helpers ================= */
@@ -908,29 +946,36 @@ const guessLang=txt=>/\b(hi|dear|thank|would|please)\b/i.test(txt)?'en':/[ঀ-�
 
 /* ================= folders & list ================= */
 const FOLDERS=[['inbox','inbox'],['star','star'],['snz','clock'],['drafts','pen'],['sent','send'],['sched','cal'],['archive','arch'],['spam','shield'],['trash','trash']];
-const identOK=em=>S.ident==='all'||idOf(em)===S.ident;
+const acctOf=em=>{em=(em||'').toLowerCase();const z=window.ZOHO;if(z&&z.email&&(em===z.email.toLowerCase()||(z.aliases||[]).some(a=>a.toLowerCase()===em)))return 'z';return /@vincentoro\.com$/.test(em)?'z':'ms'};
+const mainMS=()=>(ALIASES.find(a=>a.main)||ALIASES[0]||{email:''}).email;
+const identOK=em=>S.ident==='all'||(S.ident==='santoro'?acctOf(em)==='z':acctOf(em)==='ms');
+const isLoved=m=>loves.includes(m.id);
+function toggleLove(m){const i=loves.indexOf(m.id);if(i<0){loves.push(m.id);if(!favs.includes(m.from.e))favs.push(m.from.e)}else loves.splice(i,1);hook('prefs');toast(i<0?t('sw_faved'):t('sw_unfaved'),{wine:true,ms:1600});renderAll()}
+const isFavM=m=>(m.star||m.pin||isLoved(m))&&m.folder!=='trash'&&m.folder!=='spam';
 function folderCount(f){
  if(f==='inbox')return mails.filter(m=>m.folder==='inbox'&&!m.snz&&m.unread&&identOK(m.to)).length;
  if(f==='spam')return mails.filter(m=>m.folder==='spam'&&identOK(m.to)).length;
  if(f==='drafts')return drafts.filter(d=>identOK(d.from)).length;
  if(f==='sched')return scheduled.filter(d=>identOK(d.from)).length;
  if(f==='snz')return mails.filter(m=>m.snz&&m.folder==='inbox'&&identOK(m.to)).length;
- if(f==='star')return mails.filter(m=>m.star&&m.folder!=='trash'&&identOK(m.to)).length;
+ if(f==='star')return mails.filter(m=>isFavM(m)&&identOK(m.to)).length;
  return 0}
 function applyFilter(l,f){
  if(f==='pri')return l.filter(m=>m.pri);if(f==='unread')return l.filter(m=>m.unread);
+ if(f==='star')return l.filter(m=>m.star);if(f==='love')return l.filter(m=>isLoved(m));if(f==='z'||f==='ms')return l.filter(m=>acctOf(m.to)===f);
  if(catLbl[f])return l.filter(m=>m.cat===f);return l}
 function rows(){
  const f=S.folder,q=S.q.toLowerCase();let r=[];
- const mm=m=>({to:m.to,k:'m',pin:m.pin,fav:favs.includes(m.from.e),em:m.from.e,id:m.id,name:m.from.n,sub:m.sub,snip:m.body,date:m.date,idn:idOf(m.to),unread:m.unread,star:m.star,pri:m.pri,snz:m.snz,att:m.att.length,spam:m.folder==='spam'});
+ const mm=m=>({to:m.to,k:'m',pin:m.pin,love:isLoved(m),fav:favs.includes(m.from.e),em:m.from.e,id:m.id,name:m.from.n,sub:m.sub,snip:m.body,date:m.date,idn:idOf(m.to),unread:m.unread,star:m.star,pri:m.pri,snz:m.snz,att:m.att.length,spam:m.folder==='spam'});
  if(['inbox','archive','spam','trash'].includes(f)){let l=mails.filter(m=>m.folder===f&&identOK(m.to)&&(f!=='inbox'||!m.snz));if(f==='inbox')l=applyFilter(l,S.filter);r=l.map(mm)}
- else if(f==='star')r=mails.filter(m=>m.star&&m.folder!=='trash'&&identOK(m.to)).map(mm);
+ else if(f==='star')r=mails.filter(m=>isFavM(m)&&identOK(m.to)&&(S.favf==='all'||!S.favf||(S.favf==='star'&&m.star)||(S.favf==='love'&&isLoved(m))||(S.favf==='pin'&&m.pin))).map(mm);
  else if(f==='snz')r=mails.filter(m=>m.snz&&m.folder==='inbox'&&identOK(m.to)).map(mm);
  else if(f==='sent')r=sent.filter(s=>identOK(s.from)).map(s=>({from:s.from,k:'s',em:s.to.e,id:s.id,name:t('to')+': '+s.to.n,sub:s.sub,snip:s.body,date:s.date,idn:idOf(s.from),trk:s}));
  else if(f==='drafts')r=drafts.filter(d=>identOK(d.from)).map(d=>({k:'d',id:d.id,name:d.toName||d.to||'—',sub:d.sub||'—',snip:d.body,date:d.date,idn:idOf(d.from),from:d.from,draft:true}));
  else if(f==='sched')r=scheduled.filter(p=>identOK(p.from)).map(p=>({k:'p',id:p.id,name:t('to')+': '+p.to.n,sub:p.sub,snip:p.body,date:p.at,from:p.from,idn:idOf(p.from),sched:true}));
  if(q)r=r.filter(x=>(x.name+x.sub+x.snip).toLowerCase().includes(q));
  if(S.alias)r=r.filter(x=>x.to===S.alias||x.from===S.alias);
+ if(S.acct)r=r.filter(x=>acctOf(x.k==='m'?x.to:x.from)===S.acct);
  if(S.contact)r=r.filter(x=>x.em===S.contact||(x.trk&&x.trk.to.e===S.contact));
  return r.sort((a,b)=>f==='sched'?new Date(a.date)-new Date(b.date):new Date(b.date)-new Date(a.date))}
 
@@ -938,21 +983,35 @@ function rows(){
 const NAV=[['mail','inbox'],['dash','dash'],['track','chart'],['auto','bolt'],['people','users'],['tpl','tpl'],['set','set']];
 const TABS=[['mail','inbox'],['track','chart'],['dash','dash'],['auto','bolt'],['menu','menu']];
 function idSwitch(){return `<div class="seg">${[['all',t('all')],['santoro','Vincentoro'],['hanif','Hanif H.']].map(([v,l])=>`<button data-v="${v}" data-ident="${v}" class="${S.ident===v?'on':''}">${l}</button>`).join('')}</div>`}
+function acctBlock(k){const z=k==='z',Z=window.ZOHO,ok=!z||!!(Z&&Z.email);
+ const main=z?((Z&&Z.email)||'contacto@vincentoro.com'):mainMS();
+ const dm=main.split('@')[1];const als=ALIASES.filter(a=>acctOf(a.email)===k&&a.email!==main&&(!z||a.email.endsWith('@'+dm)));
+ const un=mails.filter(m=>m.folder==='inbox'&&m.unread&&acctOf(m.to)===k).length;
+ const src=avSrc(z?'santoro':'hanif');
+ const av=src?`<img src="${src}" alt="">`:(z?rider():'<span>HH</span>');
+ const closed=(S.acClosed||{})[k];
+ const act=f=>S.view==='mail'&&S.folder===f&&S.acct===k&&!S.alias?'on':'';
+ return `<div class="acb ${z?'vz':'hh'} ${closed?'closed':''}">
+  <button class="acb-h" data-acfold="${k}"><span class="acb-av">${av}</span><span class="acb-t"><b>${z?'VINCENTORO':'HANIF HAWLADER'}</b><small>${esc(main)}</small><em class="acb-bd">${z?'Zoho Mail':'Microsoft 365'}</em></span><span class="acb-ch">${ic('down')}</span></button>
+  ${ok?`<div class="nav acb-b">
+   <button class="${act('inbox')}" data-acct="${k}" data-afolder="inbox">${ic('inbox')} ${t('fo_inbox')}<span class="n">${un||''}</span></button>
+   <button class="${act('sent')}" data-acct="${k}" data-afolder="sent">${ic('send')} ${t('fo_sent')}</button>
+   ${als.length?`<span class="acb-cap">${t('aliases')} · ${als.length}</span>${als.map(a=>`<button class="al ${S.alias===a.email?'on':''}" data-alias="${a.email}"><span class="amk" ${acStyle(a.email)}>${esc(aMark(a))}</span><span class="ale">${esc(a.email.split('@')[0])}<i>@</i></span><span class="n">${mails.filter(m=>m.folder==='inbox'&&m.unread&&m.to===a.email).length||''}</span></button>`).join('')}`:''}
+   ${z?'':`<button class="acc" data-act="addalias">${ic('pen')} ${t('add_alias')}</button>`}</div>`
+  :`<div class="acb-b acb-off"><p>${t('z_not')}</p><button class="btn pri" data-go="set" data-scrollto="zohoSec">${t('z_connect')}</button></div>`}</div>`}
 function renderRail(){
  $('#rail').innerHTML=`
   <div class="brand">${avSrc('santoro')?`<div class="me-av" style="width:40px;height:40px;border-radius:10px"><img class="avimg" src="${avSrc('santoro')}" alt=""></div>`:rider()}<div><b>VINCENTORO</b><small>Hanif Hawlader · Mail</small></div></div>
   ${idSwitch()}
   <button class="btn-compose" data-act="compose">${ic('pen')} ${t('compose')}</button>
-  <div class="grp"><span class="cap">${t('inboxes')}</span><div class="nav">
-   <button class="${S.view==='mail'&&S.folder==='inbox'&&!S.alias?'on':''}" data-alias="">${ic('inbox')} ${t('all_inb')}<span class="n">${mails.filter(m=>m.folder==='inbox'&&m.unread).length||''}</span></button>
-   ${ALIASES.map(a=>`<button class="${S.alias===a.email?'on':''}" data-alias="${a.email}"><span class="amk" ${acStyle(a.email)}>${esc(aMark(a))}</span> ${esc(a.email.split('@')[0])}@<span class="n">${mails.filter(m=>m.folder==='inbox'&&m.unread&&m.to===a.email).length||''}</span></button>`).join('')}
-   <button data-act="addalias" class="acc">${ic('pen')} ${t('add_alias')}</button></div></div>
-  <div class="grp"><span class="cap">${t('folders')}</span><div class="nav">${FOLDERS.filter(([f])=>f!=='inbox').map(([f,i])=>{const n=folderCount(f);return `<button class="${S.view==='mail'&&S.folder===f&&!(f==='inbox'&&S.alias)?'on':''}" data-folder="${f}">${ic(i)} ${t('fo_'+f)}<span class="n">${n||''}</span></button>`}).join('')}</div></div>
+  <div class="grp"><span class="cap">${t('all_accts')}</span><div class="nav">
+   <button class="${S.view==='mail'&&S.folder==='inbox'&&!S.alias&&!S.acct?'on':''}" data-folder="inbox">${ic('inbox')} ${t('all_inb')}<span class="n">${mails.filter(m=>m.folder==='inbox'&&m.unread).length||''}</span></button>
+   <button class="${S.view==='mail'&&S.folder==='sent'&&!S.acct?'on':''}" data-folder="sent">${ic('send')} ${t('all_sent')}</button>
+   <button class="favb ${S.view==='mail'&&S.folder==='star'?'on':''}" data-folder="star">${ic('heart')} ${t('fo_star')}<span class="n">${folderCount('star')||''}</span></button></div></div>
+  ${acctBlock('z')}${acctBlock('ms')}
+  <div class="grp"><span class="cap">${t('folders')}</span><div class="nav">${FOLDERS.filter(([f])=>f!=='inbox'&&f!=='sent'&&f!=='star').map(([f,i])=>{const n=folderCount(f);return `<button class="${S.view==='mail'&&S.folder===f?'on':''}" data-folder="${f}">${ic(i)} ${t('fo_'+f)}<span class="n">${n||''}</span></button>`}).join('')}</div></div>
   <div class="grp"><span class="cap">${t('labels')}</span><div class="nav">${['pri','prov','cli','ped','col'].map(f=>`<button class="${S.view==='mail'&&S.folder==='inbox'&&S.filter===f?'on':''}" data-filter="${f}">${t('f_'+f)}<span class="n">${applyFilter(mails.filter(m=>m.folder==='inbox'&&!m.snz&&identOK(m.to)),f).length||''}</span></button>`).join('')}</div></div>
   <div class="grp"><span class="cap">${t('tools')}</span><div class="nav">${NAV.slice(1).map(([v,i])=>`<button class="${S.view===v?'on':''}" data-go="${v}">${ic(i)} ${t(v)}</button>`).join('')}</div></div>
-  <div class="grp"><span class="cap">${t('accounts2')}</span>
-   <div class="acct"><span class="ms"><svg viewBox="0 0 21 21" width="13" height="13"><rect x="1" y="1" width="9" height="9" fill="#5B1A2C"/><rect x="11" y="1" width="9" height="9" fill="#5B1A2C" opacity=".7"/><rect x="1" y="11" width="9" height="9" fill="#5B1A2C" opacity=".7"/><rect x="11" y="11" width="9" height="9" fill="#5B1A2C" opacity=".45"/></svg></span><div style="min-width:0"><div style="color:var(--fg)">${esc((ALIASES.find(a=>a.main)||ALIASES[0]).email)}</div><div style="font-size:11px">${t('ms365')}</div></div></div>
-   <div class="nav"><button disabled style="opacity:.55">${ic('pen')} ${t('add_acct')}<span class="n">${t('soon')}</span></button></div></div>
   <div class="foot">${footHTML()}</div>`;
  $('#tabbar').innerHTML=TABS.map(([v,i])=>v==='menu'?`<button class="${['people','tpl','set'].includes(S.view)?'on':''}" data-act="drawer">${ic(i)}<span>${t('menu')}</span></button>`:`<button class="${S.view===v?'on':''}" data-go="${v}">${ic(i)}<span>${t(v==='mail'?'mail':v==='auto'?'auto':v)}</span></button>`).join('');
  $('#mtop').innerHTML=`${rider('logo')}<b>VINCENTORO</b>${idSwitch()}`;
@@ -962,16 +1021,17 @@ function renderRail(){
 function renderList(){
  const f=S.folder,unread=folderCount('inbox');
  $('#listH').innerHTML=`
-  <div class="lh-row">${hb()}<h1>${S.alias&&f==='inbox'?esc(S.alias.split('@')[0])+'@':t('fo_'+f)} ${f==='inbox'&&!S.alias?`<span>${unread} ${t('f_unread').toLowerCase()}</span>`:''}</h1><span class="sp"></span>
+  <div class="lh-row">${hb()}<h1>${S.alias&&f==='inbox'?esc(S.alias.split('@')[0])+'@':t('fo_'+f)}${S.acct&&!S.alias?`<small class="lh-acct ${S.acct}">${S.acct==='z'?'Vincentoro':'Hanif Hawlader'}</small>`:''} ${f==='inbox'&&!S.alias?`<span>${unread} ${t('f_unread').toLowerCase()}</span>`:''}</h1><span class="sp"></span>
    <button class="btn dskonly" data-act="refresh" title="${t('refresh')}">${ic('undo')}</button>
    ${f==='inbox'?`<button class="btn mobonly" data-act="filters" title="${t('filters')}">${ic('grid')}${S.filter!=='all'?` <span class="lbl" style="display:inline">${t('f_'+S.filter)}</span>`:''}</button>`:''}
    ${f==='inbox'&&rows().some(x=>x.unread)?`<button class="btn" data-act="readall" title="${t('read_all')}">${ic('check')}<span class="lbl"> ${t('read_all')}</span></button>`:''}
    ${f==='trash'&&rows().length?`<button class="btn" data-act="emptytrash">${t('empty_trash')}</button>`:''}</div>
   <div class="search">${ic('search','muted')}<input id="q" placeholder="${t('search')}" value="${esc(S.q)}"></div>
-  ${f==='inbox'&&ALIASES.length>1?`<div class="achips"><button class="achip ${!S.alias?'on':''}" data-alias="" style="--ac:var(--acc)"><i></i>${t('all')}<b>${mails.filter(m=>m.folder==='inbox'&&m.unread&&identOK(m.to)).length||''}</b></button>${ALIASES.filter(a=>identOK(a.email)).map(a=>{const u=mails.filter(m=>m.folder==='inbox'&&m.unread&&m.to===a.email).length;return `<button class="achip ${S.alias===a.email?'on':''}" data-alias="${a.email}" ${acStyle(a.email)}><i></i>${esc(a.email.split('@')[0])}<b>${u||''}</b></button>`}).join('')}</div>`:''}
+  ${false&&f==='inbox'&&ALIASES.length>1?`<div class="achips"><button class="achip ${!S.alias?'on':''}" data-alias="" style="--ac:var(--acc)"><i></i>${t('all')}<b>${mails.filter(m=>m.folder==='inbox'&&m.unread&&identOK(m.to)).length||''}</b></button>${ALIASES.filter(a=>identOK(a.email)).map(a=>{const u=mails.filter(m=>m.folder==='inbox'&&m.unread&&m.to===a.email).length;return `<button class="achip ${S.alias===a.email?'on':''}" data-alias="${a.email}" ${acStyle(a.email)}><i></i>${esc(a.email.split('@')[0])}<b>${u||''}</b></button>`}).join('')}</div>`:''}
   ${f==='inbox'&&!S.contact&&!S.alias?favStrip():''}
   ${S.contact?`<div class="cfilter">${ic('heart')} ${t('only_from')} ${esc(contactName(S.contact))}<button class="btn" data-act="clearc">${ic('x')} ${t('clear')}</button></div>`:''}
-  ${f==='inbox'?`<div class="chips">${['all','pri','unread','prov','cli','ped','col','otr'].map(x=>`<button class="chip ${S.filter===x?'on':''}" data-filter="${x}">${t('f_'+x)}</button>`).join('')}</div>`:''}`;
+  ${f==='star'?`<div class="chips">${[['all',t('all'),''],['star',t('fav_star'),'star'],['love',t('fav_love'),'heart'],['pin',t('fav_pin'),'pin']].map(([k,l,i])=>`<button class="chip ${(S.favf||'all')===k?'on':''}" data-favf="${k}">${i?ic(i)+' ':''}${l} <b>${mails.filter(m=>isFavM(m)&&identOK(m.to)&&(k==='all'||(k==='star'&&m.star)||(k==='love'&&isLoved(m))||(k==='pin'&&m.pin))).length}</b></button>`).join('')}</div>`:''}
+  ${f==='inbox'?`<div class="chips">${['all','unread','star','love','z','ms','pri','prov','cli','ped','col','otr'].map(x=>`<button class="chip ${S.filter===x?'on':''}" data-filter="${x}">${x==='star'?ic('star')+' ':x==='love'?ic('heart')+' ':''}${t('f_'+x)}</button>`).join('')}</div>`:''}`;
  const c={n:unread,p:mails.filter(m=>m.folder==='inbox'&&m.pri&&identOK(m.to)).length,w:sent.filter(s=>s.wait&&!s.replied).length};
  const AL=S.alias&&ALIASES.find(a=>a.email===S.alias);
  if(AL){const n=mails.filter(m=>m.folder==='inbox'&&m.to===AL.email).length,u=mails.filter(m=>m.folder==='inbox'&&m.unread&&m.to===AL.email).length,sn=sent.filter(x=>x.from===AL.email);
@@ -990,7 +1050,7 @@ function renderList(){
    <div style="min-width:0"><div class="who">${x.unread?'<span class="newdot"></span>':''}${x.draft?`<span class="acc">${t('c_draft')}</span> · `:''}${esc(x.name)}</div><div class="sub">${esc(x.sub)}</div><div class="snip">${esc(mdStrip(x.snip).replace(/\n+/g,' '))}</div></div>
    <div class="meta"><span>${x.snz?ic('clock'):''}${rel(x.date)}</span>
     <span class="row">${x.att?ic('file'):''}${x.spam?'<span class="tag warn">!</span>':''}${(()=>{const A=ALIASES.find(a=>a.email===(x.to||x.from));return A?`<span class="tag ac">${esc(aMark(A))}</span>`:`<span class="tag ${x.idn==='hanif'?'h':''}">${x.idn==='hanif'?'HH':'S'}</span>`})()}</span>
-    ${x.trk?miniTrk(x.trk):`<span class="row">${x.fav?`<span class="heart">${ic('heart')}</span>`:''}${x.star?`<span class="starred">${ic('star')}</span>`:''}</span>`}</div>
+    ${x.trk?miniTrk(x.trk):`<span class="row">${x.love?`<span class="heart on">${ic('heart')}</span>`:x.fav?`<span class="heart">${ic('heart')}</span>`:''}${x.star?`<span class="starred">${ic('star')}</span>`:''}${x.pin&&S.folder==='star'?`<span class="pinned">${ic('pin')}</span>`:''}</span>`}</div>
   </div>`;
  let html='';
  if(!r.length)html=`<div class="empty">${rider()}<div>—</div></div>`;
@@ -1019,7 +1079,7 @@ function renderReader(){
    <button class="ib dsk" data-act="arch">${ic('arch')}<span class="lbl">${t('arch')}</span></button>
    <button class="ib dsk" data-act="del">${ic('trash')}<span class="lbl">${t('del')}</span></button>
    <span class="sp"></span>
-   <button class="ib ${m.star?'on':''}" data-act="star" title="${t('star')}">${ic('star')}</button>
+   <button class="ib ${m.star?'on':''}" data-act="star" title="${t('star')}">${ic('star')}</button><button class="ib ${isLoved(m)?'on love':''}" data-act="love" title="${t('sw_love')}">${ic('heart')}</button>
    <button class="ib ${m.pin?'on':''}" data-act="pin" title="${t('pin')}">${ic('pin')}</button>
    <button class="ib ${favs.includes(m.from.e)?'on':''}" data-fav="${esc(m.from.e)}" title="${t('fav')}">${ic('heart')}</button>`}
    <button class="ib" data-act="more">${ic('more')}</button>
@@ -1030,7 +1090,7 @@ function renderReader(){
    <h2>${esc(m.sub)}</h2>
    <div class="rd-from"><div class="av ${idn==='hanif'?'h':''}">${esc(ini(m.from.n))}</div>
     <div style="flex:1;min-width:0"><div class="nm">${esc(m.from.n)} <span class="em">&lt;${esc(m.from.e)}&gt;</span></div><div class="em" style="margin-top:3px">${colOf(m.to)?`<span class="rd-to">${ic('inbox')} ${esc(m.to)}</span>`:esc(t('received_on')+' '+m.to)} · ${fdt(m.date)}</div></div>
-    <span class="tag ${idn==='hanif'?'h':''}">${idn==='hanif'?'Hanif Hawlader':'Vincentoro'}</span></div>
+    <span class="tag ${acctOf(m.to)==='ms'?'h':''}">${acctOf(m.to)==='ms'?'Hanif Hawlader':'Vincentoro'} · ${esc(m.to)}</span></div>
    <div class="aichips">${m.folder==='spam'?`<button data-act="safe">${ic('shield')} ${t('safe')}</button>`:`<button data-act="sum">${ic('ai')} ${t('summ')}</button><button data-act="aireply">${ic('ai')} ${t('aireply')}</button>`}<button data-act="tr">${ic('tr')} ${t('trbn')}</button></div>
    ${ai.safe!=null?`<div class="aibox ${ai.safeLvl==='bad'?'warn':''}"><div class="cap">${ic('shield')} ${t('safe_t')}</div><div class="out" id="safeOut">${esc(ai.safe)}</div></div>`:''}
    ${ai.sum!=null?`<div class="aibox"><div class="cap">${ic('ai')} ${t('ai_sum')}</div><div class="out" id="sumOut">${esc(ai.sum)}</div></div>`:''}
@@ -1061,7 +1121,7 @@ function renderSentReader(){
   <div class="rd-body"><h2>${esc(s.sub)}</h2>
    <div class="rd-from"><div class="av ${idn==='hanif'?'h':''}">${esc(ini(s.to.n))}</div>
     <div style="flex:1;min-width:0"><div class="nm">${t('to')}: ${esc(s.to.n)} <span class="em">&lt;${esc(s.to.e)}&gt;</span></div><div class="em">${t('sent_from')} ${esc(s.from)} · ${isP?ic('cal')+' '+fdt(s.at):fdt(s.date)}</div></div>
-    <span class="tag ${idn==='hanif'?'h':''}">${idn==='hanif'?'Hanif Hawlader':'Vincentoro'}</span></div>
+    <span class="tag ${acctOf(s.from)==='ms'?'h':''}">${acctOf(s.from)==='ms'?'Hanif Hawlader':'Vincentoro'}</span></div>
    ${bodyHTML(s)}
    <div style="max-width:640px;margin-top:22px">${sigHTML(idn,true)}</div>
    ${isP?'':`<div class="qr" style="display:block"><span class="cap">${ic('eye')} ${t('track')}</span>${trkBadges(s)}${timeline(s)}</div>`}
@@ -1174,9 +1234,18 @@ function renderSet(){
   <div class="page-h">${hb()}<h1>${t('set_t')}</h1></div>
   <div class="sec"><span class="cap">${t('profile')}</span><p class="muted" style="font-size:12px;margin:-4px 0 12px">${t('profile_d')}</p><div class="prof">
    ${[['santoro','Vincentoro'],['hanif','Hanif Hawlader']].map(([k,l])=>`<div class="profcard"><div class="ph ${k==='hanif'?'h':''}">${avSrc(k)?`<img class="avimg" src="${avSrc(k)}" alt="">`:k==='hanif'?'HH':rider()}</div><div style="min-width:0"><b>${l}</b><small>${AVV[k]?t('av_hint'):k==='santoro'?t('av_def_s'):t('av_def_h')}</small>${k==='hanif'&&!AVV.hanif?`<div class="bt" style="margin-bottom:8px"><button class="chip ${AVV.hanif_st!=='flip'?'on':''}" data-avst="sway">${t('av_sway')}</button><button class="chip ${AVV.hanif_st==='flip'?'on':''}" data-avst="flip">${t('av_flip')}</button></div>`:''}<div class="bt"><button class="btn pri" data-avpick="${k}">${ic('pen')} ${avSrc(k)?t('av_change'):t('av_up')}</button>${AVV[k]?`<button class="btn" data-avrm="${k}">${ic('x')}</button>`:''}</div></div></div>`).join('')}</div></div>
+  <div class="sec" id="zohoSec"><span class="cap">Vincentoro · Zoho Mail</span>
+   ${LIVE&&window.ZOHO&&ZOHO.email?`<p style="margin:4px 0 10px"><b style="color:var(--wine)">● ${esc(ZOHO.email)}</b><br><span class="muted" style="font-size:12px">${(ZOHO.aliases||[]).length} · ${(ZOHO.aliases||[]).map(esc).join(' · ')}</span></p><div class="bt"><button class="btn" data-act="alcheck">${ic('undo')} ${t('al_check')}</button><button class="btn" data-act="zohooff">${LANG==='bn'?'ডিসকানেক্ট':'Desconectar'}</button></div>${ZOHO.error?`<p class="muted" style="font-size:12px;color:#a33">${esc(ZOHO.error)}</p>`:''}`
+   :`<p class="muted" style="font-size:12px;margin:4px 0 10px">${LANG==='bn'?'Zoho-র API Console থেকে Client ID আর Client Secret এখানে পেস্ট করো, তারপর «কানেক্ট»। Redirect URI হিসেবে নিচের ঠিকানাটা দিতে হবে।':'Pega el Client ID y el Client Secret de la API Console de Zoho y pulsa «Conectar». Como Redirect URI usa esta dirección.'}</p>
+   <div class="fld"><label>Redirect URI</label><input readonly value="${location.origin}/zoho/callback" onclick="this.select()"></div>
+   <div class="fld"><label>Client ID</label><input id="zCid" autocomplete="off" spellcheck="false"></div>
+   <div class="fld"><label>Client Secret</label><input id="zSec" type="password" autocomplete="off" spellcheck="false"></div>
+   <div class="fld"><label>${LANG==='bn'?'ডেটা সেন্টার':'Centro de datos'}</label><select id="zDc"><option value="eu">Europa (zoho.eu)</option><option value="com">EE. UU. (zoho.com)</option><option value="in">India (zoho.in)</option></select></div>
+   <button class="btn pri" data-act="zohosave">${LANG==='bn'?'কানেক্ট':'Conectar'}</button>`}
+  </div>
   <div class="sec" id="aliasSec"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><span class="cap">${t('accounts')}</span><span class="sp"></span>${LIVE?`<button class="btn" data-act="alcheck">${ic('undo')} ${t('al_check')}</button>`:''}<button class="btn pri" data-act="addalias">${ic('pen')} ${t('add_alias')}</button></div>
    <p class="muted" style="font-size:12px;margin:0 0 6px">${ALIASES.length} ${t('al_count')}${LIVE?' · '+t('al_auto'):''}</p>
-   ${ALIASES.map((a,i)=>{const ms=!window.MS_ALIASES||window.MS_ALIASES.includes(a.email),src=a.main?'ok':ms?'ok':a.seen?'seen':'wait';return `<div class="alrow"><span class="alnum">${i+1}</span><span class="mk" style="background:${colOf(a.email)};color:#fff">${esc(aMark(a))}</span><div style="min-width:0"><b>${esc(a.email)}</b><span>${esc(a.lbl||'')}${a.desc?' · '+esc(a.desc):''} · ${a.id==='hanif'?'Hanif Hawlader':'Vincentoro'}</span><br><span class="alsrc ${src}">${src==='ok'?'● '+t('al_status_ok'):src==='seen'?'● '+t('al_seen'):'○ '+t('al_status_wait')}</span></div><button class="ib" data-editalias="${a.email}">${ic('pen')}</button></div>`}).join('')}
+   ${ALIASES.map((a,i)=>{const ms=!window.MS_ALIASES||window.MS_ALIASES.includes(a.email),src=a.main?'ok':ms?'ok':a.seen?'seen':'wait';return `<div class="alrow"><span class="alnum">${i+1}</span><span class="mk" style="background:${colOf(a.email)};color:#fff">${esc(aMark(a))}</span><div style="min-width:0"><b>${esc(a.email)}</b><span>${esc(a.lbl||'')}${a.desc?' · '+esc(a.desc):''} · ${a.id==='hanif'?'Hanif Hawlader':'Vincentoro'}</span><br><span class="alsrc ${src}">${src==='ok'?'● '+(acctOf(a.email)==='z'?t('al_status_z'):t('al_status_ok')):src==='seen'?'● '+t('al_seen'):'○ '+t('al_status_wait')}</span></div><button class="ib" data-editalias="${a.email}">${ic('pen')}</button></div>`}).join('')}
    ${(()=>{const dom=(ALIASES[0]&&ALIASES[0].email.split('@')[1])||'hanifhawlader.com',miss=SUGG.filter(x=>!ALIASES.some(a=>a.email===x.n+'@'+dom));return miss.length?`<div class="sugg"><h4>${t('sg_t')}</h4><p class="muted" style="font-size:12px;margin:0 0 6px">${t('sg_d')}</p>
     ${miss.map(x=>`<div class="sgrow"><span class="mk" style="background:${DEFCOL[x.n]||'#6E6862'};color:#fff;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center">${x.n[0].toUpperCase()}</span><div style="min-width:0"><b>${x.n}@${dom}</b><span>${x.d}</span></div><div class="bt"><button class="btn" data-copy="${x.n}" title="${t('sg_copy')}">${ic('tpl')}</button><a class="btn pri" href="${GODADDY_ALIAS}" target="_blank" rel="noopener" data-copyname="${x.n}">${t('sg_create')}</a></div></div>`).join('')}
     <ol class="steps"><li>${t('sg_s1')}</li><li>${t('sg_s2')}</li><li>${t('sg_s3')}</li></ol>
@@ -1435,7 +1504,7 @@ const fmtSize=n=>n>1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,Math.round(n/1e3))+' 
 const fold=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 function toSuggest(){const box=$('#to-sug'),inp=$('#c-to');if(!box||!inp)return;
  const parts=inp.value.split(/[,;]\s*/),q=fold(parts[parts.length-1].trim()),cs=contacts().filter(c=>c.e&&!ALIASES.some(a=>a.email===c.e));
- const lg=c=>`<div class="av ${c.idn==='hanif'?'h':''}">${esc(ini(c.n||c.e))}${LIVE?`<img class="lg" src="/logo?e=${encodeURIComponent(c.e)}" alt="" loading="lazy" onerror="this.remove()">`:''}</div>`;
+ const lg=c=>`<div class="av ${c.idn==='ms'?'h':''}">${esc(ini(c.n||c.e))}${LIVE?`<img class="lg" src="/logo?e=${encodeURIComponent(c.e)}" alt="" loading="lazy" onerror="this.remove()">`:''}</div>`;
  if(!q){const fv=cs.filter(c=>favs.includes(c.e)).slice(0,12),fr=cs.filter(c=>!favs.includes(c.e)&&c.outN>0).sort((a,b)=>b.outN-a.outN).slice(0,4);
   box.innerHTML=fv.length||fr.length?`${fv.length?`<span class="cap">♥ ${t('to_favs')}</span><div class="favs">${fv.map(c=>`<button class="fc" data-pickto="${esc(c.e)}" data-n="${esc(c.n)}">${lg(c).replace('</div>',`<i>${ic('heart')}</i></div>`)}<span>${esc((c.n||c.e).split(/[\s·@]/)[0])}</span></button>`).join('')}</div>`:''}
    ${fr.length?`<span class="cap" style="margin-top:8px">${t('to_freq')}</span>${fr.map(c=>`<button class="sg" data-pickto="${esc(c.e)}" data-n="${esc(c.n)}">${lg(c)}<span style="min-width:0"><b>${esc(c.n)}</b><small>${esc(c.e)}</small></span><span></span></button>`).join('')}`:''}`:'';return}
@@ -1473,18 +1542,18 @@ function saveAlias(edit){
 /* ================= favourites & contacts ================= */
 let cbook=LS.get('cbook',[]);   // contactos guardados a mano {n,e}
 function contacts(){const map=new Map();
- cbook.forEach(c=>map.set(c.e,{e:c.e,n:c.n,inN:0,outN:0,last:0,idn:'santoro',saved:true}));
- mails.filter(m=>m.folder!=='spam').forEach(m=>{const c=map.get(m.from.e)||{e:m.from.e,n:m.from.n,inN:0,outN:0,last:m.date,idn:idOf(m.to)};c.inN++;if(new Date(m.date)>new Date(c.last))c.last=m.date;map.set(m.from.e,c)});
- sent.forEach(s=>{const c=map.get(s.to.e)||{e:s.to.e,n:s.to.n,inN:0,outN:0,last:s.date,idn:idOf(s.from)};c.outN++;c.trk=c.trk&&temp(c.trk)>=temp(s)?c.trk:s;if(new Date(s.date)>new Date(c.last))c.last=s.date;map.set(s.to.e,c)});
+ cbook.forEach(c=>map.set(c.e,{e:c.e,n:c.n,inN:0,outN:0,last:0,idn:c.acct||'ms',saved:true}));
+ mails.filter(m=>m.folder!=='spam').forEach(m=>{const c=map.get(m.from.e)||{e:m.from.e,n:m.from.n,inN:0,outN:0,last:m.date,idn:acctOf(m.to)};c.inN++;if(new Date(m.date)>new Date(c.last))c.last=m.date;map.set(m.from.e,c)});
+ sent.forEach(s=>{const c=map.get(s.to.e)||{e:s.to.e,n:s.to.n,inN:0,outN:0,last:s.date,idn:acctOf(s.from)};c.outN++;c.trk=c.trk&&temp(c.trk)>=temp(s)?c.trk:s;if(new Date(s.date)>new Date(c.last))c.last=s.date;map.set(s.to.e,c)});
  return [...map.values()].sort((a,b)=>(favs.includes(b.e)-favs.includes(a.e))||new Date(b.last)-new Date(a.last))}
 const contactName=e=>{const c=contacts().find(x=>x.e===e);return c?c.n:e};
 const short=n=>{const w=n.split('·')[0].trim().split(/\s+/);return w[0].length<=3&&w[1]?w[0]+' '+w[1]:w[0]};
 function favStrip(){const cs=contacts().filter(c=>favs.includes(c.e));if(!cs.length)return '';
- return `<div class="favs">${cs.map(c=>`<button class="fav ${S.contact===c.e?'on':''}" data-contact="${esc(c.e)}"><div class="av ${c.idn==='hanif'?'h':''}">${esc(ini(c.n))}</div><span class="hb">${ic('heart')}</span><span>${esc(short(c.n))}</span></button>`).join('')}</div>`}
-function renderPeople(){const cs=contacts();
+ return `<div class="favs">${cs.map(c=>`<button class="fav ${S.contact===c.e?'on':''}" data-contact="${esc(c.e)}"><div class="av ${c.idn==='ms'?'h':''}">${esc(ini(c.n))}</div><span class="hb">${ic('heart')}</span><span>${esc(short(c.n))}</span></button>`).join('')}</div>`}
+function renderPeople(){const cs=contacts().filter(c=>S.ident==='all'||c.idn===(S.ident==='santoro'?'z':'ms'));
  $('#peoplePage').innerHTML=`<div class="page-h">${hb()}<h1>${t('people')}</h1><p>${t('p_sub')}</p><button class="btn pri" data-act="addcontact" style="margin-top:10px">${ic('users')} ${t('c_add')}</button></div>
  <div class="people">${cs.map(c=>{const fv=favs.includes(c.e),tp=c.trk?temp(c.trk):0,bh=c.trk?bestHour(c.trk):null;return `<div class="pcard ${fv?'fv':''}">
-  <div class="top"><div class="av ${c.idn==='hanif'?'h':''}">${esc(ini(c.n))}</div><div style="min-width:0"><div class="nm">${esc(c.n)}</div><div class="em">${esc(c.e)}</div></div>
+  <div class="top"><div class="av ${c.idn==='ms'?'h':''}">${esc(ini(c.n))}</div><div style="min-width:0"><div class="nm">${esc(c.n)}</div><div class="em">${esc(c.e)}</div></div>
    <button class="hbtn ${fv?'on':''}" data-fav="${esc(c.e)}">${ic('heart')}</button></div>
   <div class="st"><span><b>${c.inN+c.outN}</b> ${t('p_mails')}</span><span>${t('p_last')} <b>${rel(c.last)}</b></span>${c.trk?`<span class="temp">${[1,2,3].map(i=>`<i class="${tp>=i?'f':''}"></i>`).join('')}</span>`:''}</div>
   ${bh?`<div class="hint" style="margin:0">${ic('clock')} ${t('best_time')} ${bh}</div>`:''}
@@ -1595,8 +1664,11 @@ function folderSheet(){$('#sheet').className='sheet sm';
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-swiped]'))return;
  {const b=e.target.closest('[data-pickto]');if(b&&$('#c-to')){const inp=$('#c-to'),parts=inp.value.split(/[,;]\s*/);parts[parts.length-1]=b.dataset.pickto;inp.value=parts.filter(Boolean).join(', ');if(C){C.toName=parts.length===1?b.dataset.n:'';syncC()}$('#to-sug').innerHTML='';return}}
- const g=e.target.closest('[data-go]');if(g){S.view=g.dataset.go;closeReader();$('#scrim').classList.remove('on');renderAll();return}
- const al=e.target.closest('[data-alias]');if(al){S.view='mail';S.folder='inbox';S.filter='all';S.contact=null;S.alias=al.dataset.alias||null;closeReader();renderAll();return}
+ const g=e.target.closest('[data-go]');if(g){S.view=g.dataset.go;closeReader();$('#scrim').classList.remove('on');renderAll();if(g.dataset.scrollto)setTimeout(()=>{const el=document.getElementById(g.dataset.scrollto);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})},60);return}
+ const ff=e.target.closest('[data-favf]');if(ff){S.favf=ff.dataset.favf;renderList();return}
+ const acf=e.target.closest('[data-acfold]');if(acf){S.acClosed=S.acClosed||{};S.acClosed[acf.dataset.acfold]=!S.acClosed[acf.dataset.acfold];LS.set('acClosed',S.acClosed);renderRail();return}
+ const afo=e.target.closest('[data-afolder]');if(afo){S.view='mail';S.alias=null;S.contact=null;S.acct=afo.dataset.acct;S.folder=afo.dataset.afolder;S.filter='all';closeReader();$('#scrim').classList.remove('on');renderAll();return}
+ const al=e.target.closest('[data-alias]');if(al){S.view='mail';S.folder='inbox';S.filter='all';S.contact=null;S.acct=null;S.alias=al.dataset.alias||null;closeReader();renderAll();return}
  const cp=e.target.closest('[data-copy],[data-copyname]');if(cp){const v=cp.dataset.copy||cp.dataset.copyname;try{navigator.clipboard.writeText(v)}catch(_){}toast(`«${v}» ${t('sg_copied')}`,{wine:true});if(cp.dataset.copy)return}
  const swt=e.target.closest('[data-swatch]');if(swt){const box=swt.parentNode;box.dataset.c=swt.dataset.swatch;box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===swt));return}
  const avs=e.target.closest('[data-avst]');if(avs){AVV.hanif_st=avs.dataset.avst;LS.set('avv',AVV);hook('prefs');renderAll();return}
@@ -1615,7 +1687,7 @@ document.addEventListener('click',e=>{
  const er=e.target.closest('[data-editrule]');if(er){ruleSheet(er.dataset.editrule);return}
  const dr=e.target.closest('[data-delrule]');if(dr){rules=rules.filter(x=>x.id!==dr.dataset.delrule);saveRules();$('#scrim').classList.remove('on');renderAll();return}
  const tr=e.target.closest('[data-test]');if(tr){testRule(tr.dataset.test);return}
- const fo=e.target.closest('[data-folder]');if(fo){S.view='mail';S.alias=null;S.folder=fo.dataset.folder;S.filter='all';closeReader();$('#scrim').classList.remove('on');renderAll();return}
+ const fo=e.target.closest('[data-folder]');if(fo){S.view='mail';S.alias=null;S.acct=null;S.folder=fo.dataset.folder;S.filter='all';closeReader();$('#scrim').classList.remove('on');renderAll();return}
  const f=e.target.closest('[data-filter]');if(f){S.view='mail';S.folder='inbox';S.filter=f.dataset.filter;renderAll();return}
  const idb=e.target.closest('[data-ident]');if(idb){S.ident=idb.dataset.ident;renderAll();return}
  const op=e.target.closest('[data-open]');if(op){const k=op.dataset.k,id=op.dataset.open;
@@ -1650,6 +1722,8 @@ document.addEventListener('click',e=>{
   case 'drawer':document.body.classList.toggle('drawer');break;
   case 'closedrawer':document.body.classList.remove('drawer');break;
   case 'alcheck':hook('alcheck');break;
+  case 'zohosave':hook('zohosave');break;
+  case 'zohooff':hook('zohooff');break;
   case 'close':if(C)closeCompose(true);else $('#scrim').classList.remove('on');break;
   case 'folders':folderSheet();break;
   case 'back':closeReader();renderList();break;
@@ -1663,6 +1737,7 @@ document.addEventListener('click',e=>{
   case 'del':if(m)moveMail(m,'trash',t('deleted'));break;
   case 'restore':if(m){hook('move',{m,folder:'inbox'});m.folder='inbox';closeReader();toast(t('restored'));renderAll()}break;
   case 'star':if(m){m.star=!m.star;hook('star',m);renderAll()}break;
+  case 'love':if(m)toggleLove(m);break;
   case 'more':if(m)popMenu(a,[[ic('fwd'),t('fwd'),()=>openCompose({from:m.to,sub:'Fwd: '+m.sub,body:`\n\n---------- ${t('fwd')} ----------\n${t('from')}: ${m.from.n} <${m.from.e}>\n${t('subject')}: ${m.sub}\n\n${m.body}`})],
     [ic('mail'),t('unread'),()=>{m.unread=true;hook('unread',m);closeReader();renderAll()}],
     ...['prov','cli','ped','col'].map(c=>[ic('tpl'),t('d_label')+': '+t('f_'+c),()=>{m.cat=c;hook('label',m);renderAll()}]),
@@ -1734,7 +1809,7 @@ const SW_L=[['reply','reply','reply','#2F6A66'],['fwd','fwd','fwd','#56602F'],['
 const SW_W=64;
 function swClose(){document.querySelectorAll('.swtray').forEach(x=>x.remove());document.querySelectorAll('.item.swopen').forEach(el=>{el.classList.remove('swopen');el.style.transition='transform .2s';el.style.transform=''})}
 function swDo(el,k){const m=mails.find(x=>x.id===el.dataset.open);swClose();if(!m)return;
- if(k==='fav'){const i=favs.indexOf(m.from.e);if(i<0)favs.push(m.from.e);else favs.splice(i,1);hook('prefs');toast(i<0?t('sw_faved'):t('sw_unfaved'),{wine:true,ms:1600});renderAll()}
+ if(k==='fav'){toggleLove(m)}
  else if(k==='star'){m.star=!m.star;hook('star',m);toast(m.star?t('sw_starred'):t('sw_unstarred'),{wine:true,ms:1600});renderAll()}
  else if(k==='pin'){m.pin=!m.pin;hook('prefs');toast(m.pin?t('sw_pinned'):t('sw_unpinned'),{wine:true,ms:1600});renderAll()}
  else if(k==='reply')openCompose({from:m.to,to:m.from.e,toName:m.from.n,sub:/^re:/i.test(m.sub)?m.sub:'Re: '+m.sub});

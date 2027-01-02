@@ -14,6 +14,7 @@ struct Alias: Identifiable, Hashable {
     var id: String { email }
     var local: String { String(email.split(separator: "@").first ?? "") }
     var mark: String { main ? "HH" : String(label.prefix(1)).uppercased() }
+    var acct: String { email.hasSuffix("@vincentoro.com") ? "z" : "ms" }
 }
 
 struct OutAtt: Identifiable, Hashable {
@@ -48,7 +49,7 @@ enum Pref {
 enum AppSection: Hashable { case mail, track, settings }
 
 let FOLDERS: [(String, String, String)] = [
-    ("inbox", "Bandeja de entrada", "tray"), ("sent", "Enviados", "paperplane"), ("drafts", "Borradores", "doc.text"),
+    ("inbox", "Bandeja de entrada", "tray"), ("star", "Favoritos", "heart"), ("sent", "Enviados", "paperplane"), ("drafts", "Borradores", "doc.text"),
     ("archive", "Archivo", "archivebox"), ("spam", "Spam", "xmark.shield"), ("trash", "Papelera", "trash")]
 
 @MainActor
@@ -62,6 +63,8 @@ final class Store: ObservableObject {
     @Published var section: AppSection = .mail
     @Published var folder = "inbox"
     @Published var alias: String? = nil
+    @Published var acct: String? = nil            // "z" = Vincentoro (Zoho) · "ms" = Hanif Hawlader (Microsoft)
+    @Published var quick = "all"                  // botones de arriba: all · unread · star · love · z · ms
     @Published var loading = false
     @Published var message: String?
     @Published var compose: Draft?
@@ -127,10 +130,17 @@ final class Store: ObservableObject {
             async let spam = try? API.shared.get("/messages?folder=spam&top=30", [Mail].self)
             async let trash = try? API.shared.get("/messages?folder=trash&top=30", [Mail].self)
             async let trk = try? API.shared.get("/tracking", [Track].self)
+            async let flg = try? API.shared.get("/messages?folder=flagged", [Mail].self)
             var b: [String: [Mail]] = [:]
             b["inbox"] = try await inbox
             b["sent"] = await sent ?? []; b["drafts"] = await drafts ?? []; b["archive"] = await archive ?? []
             b["spam"] = await spam ?? []; b["trash"] = await trash ?? []
+            // Favoritos: destacados (de cualquier carpeta), los que tienen ♥ y los fijados, todo junto
+            let loves = Set((prefs["loves"] as? [String]) ?? []), pins = Set((prefs["pins"] as? [String]) ?? [])
+            var favMap: [String: Mail] = [:]
+            for m in (await flg ?? []) { favMap[m.id] = m }
+            for f in ["inbox", "archive", "sent"] { for m in b[f] ?? [] where m.star || loves.contains(m.id) || pins.contains(m.id) { favMap[m.id] = m } }
+            b["star"] = favMap.values.sorted { $0.when > $1.when }
             let t = await trk ?? []
             buildAliases(me: me, mails: b)
             notifyNew(inbox: b["inbox"] ?? [], tracks: t, first: first)
@@ -148,10 +158,11 @@ final class Store: ObservableObject {
         let dom = me.email.split(separator: "@").last.map(String.init) ?? "hanifhawlader.com"
         let saved = (prefs["aliases"] as? [[String: Any]]) ?? []
         var list: [String] = [me.email]
-        list += (me.aliases ?? []).filter { $0.hasSuffix("@" + dom) }
+        // Microsoft (hanifhawlader.com) + Vincentoro (Zoho, vincentoro.com): el servidor ya los junta en me.aliases
+        list += (me.aliases ?? []).filter { $0.hasSuffix("@" + dom) || $0.hasSuffix("@vincentoro.com") }
         var seen: Set<String> = []
         for f in ["inbox", "archive", "spam", "trash"] {
-            for m in mails[f] ?? [] { for a in m.to + (m.cc ?? []) where a.hasSuffix("@" + dom) { seen.insert(a) } }
+            for m in mails[f] ?? [] { for a in m.to + (m.cc ?? []) where a.hasSuffix("@" + dom) || a.hasSuffix("@vincentoro.com") { seen.insert(a) } }
         }
         list += seen.sorted()
         list += saved.filter { ($0["manual"] as? Bool) == true }.compactMap { $0["email"] as? String }
@@ -174,18 +185,64 @@ final class Store: ObservableObject {
         return aliases.first { all.contains($0.email) } ?? aliases.first { $0.main }
     }
     func color(_ m: Mail) -> Color { aliasFor(m)?.color ?? Brand.wine }
+    /// a qué cuenta llegó (o desde cuál salió) un correo
+    func acctOf(_ m: Mail) -> String {
+        if m.acct == "zoho" { return "z" }
+        let all = m.to + (m.cc ?? []) + [m.from.e]
+        return all.contains { $0.hasSuffix("@vincentoro.com") } ? "z" : "ms"
+    }
+    static func acctName(_ a: String) -> String { a == "z" ? "Vincentoro" : "Hanif Hawlader" }
+    static func acctColor(_ a: String) -> Color { a == "z" ? Color(hex: "#B0475F") : Color(hex: "#8C8273") }
+    var loves: Set<String> { Set((prefs["loves"] as? [String]) ?? []) }
+    func isLoved(_ m: Mail) -> Bool { loves.contains(m.id) }
+    func toggleLove(_ m: Mail) async {
+        var l = (prefs["loves"] as? [String]) ?? []
+        if let i = l.firstIndex(of: m.id) { l.remove(at: i) } else { l.append(m.id) }
+        prefs["loves"] = l
+        var fav = box["star"] ?? []
+        if l.contains(m.id) { if !fav.contains(where: { $0.id == m.id }) { fav.insert(m, at: 0) } } else if !m.star { fav.removeAll { $0.id == m.id } }
+        box["star"] = fav
+        objectWillChange.send()
+        try? await API.shared.req("/prefs", method: "PUT", body: prefs)
+    }
+    func quickMatch(_ m: Mail, _ q: String) -> Bool {
+        switch q {
+        case "unread": return m.unread
+        case "star": return m.star
+        case "love": return isLoved(m)
+        case "z", "ms": return acctOf(m) == q
+        default: return true
+        }
+    }
     var current: [Mail] {
-        var l = box[folder] ?? []
+        let favQ = folder == "inbox" && alias == nil && acct == nil && (quick == "star" || quick == "love")
+        var l = box[favQ ? "star" : folder] ?? []
         if let a = alias { l = l.filter { ($0.to + ($0.cc ?? [])).contains(a) || $0.from.e == a } }
+        if let a = acct { l = l.filter { acctOf($0) == a } }
+        if folder == "inbox" && alias == nil && acct == nil { l = l.filter { quickMatch($0, quick) } }
         return l
+    }
+    func quickCount(_ q: String) -> Int {
+        let l = box["inbox"] ?? []
+        switch q {
+        case "star", "love": return (box["star"] ?? []).filter { quickMatch($0, q) }.count
+        case "z", "ms": return l.filter { $0.unread && acctOf($0) == q }.count
+        default: return l.filter { quickMatch($0, q) }.count
+        }
     }
     func unread(_ a: String? = nil) -> Int {
         (box["inbox"] ?? []).filter { $0.unread && (a == nil || ($0.to + ($0.cc ?? [])).contains(a!)) }.count
+    }
+    func unread(acct a: String) -> Int { (box["inbox"] ?? []).filter { $0.unread && acctOf($0) == a }.count }
+    /// abrir una carpeta (y opcionalmente solo una cuenta o un alias)
+    func open(_ f: String, acct a: String? = nil, alias al: String? = nil) {
+        section = .mail; folder = f; acct = al == nil ? a : nil; alias = al; quick = "all"
     }
     var title: String {
         if section == .track { return "Seguimiento" }
         if section == .settings { return "Ajustes" }
         if let a = alias { return a.split(separator: "@").first.map { "\($0)@" } ?? a }
+        if let a = acct { return (FOLDERS.first { $0.0 == folder }?.1 ?? "Correo") + " · " + Store.acctName(a) }
         return FOLDERS.first { $0.0 == folder }?.1 ?? "Correo"
     }
     func find(_ id: String) -> Mail? { for (_, l) in box { if let m = l.first(where: { $0.id == id }) { return m } }; return nil }
@@ -231,7 +288,9 @@ final class Store: ObservableObject {
             if let r = reply, let a = aliasFor(r) { return a.email }
             if let a = alias { return a }
             if let d = UserDefaults.standard.string(forKey: "set.defaultFrom"), aliases.contains(where: { $0.email == d }) { return d }
-            return aliases.first { $0.ident == "santoro" && !$0.main }?.email ?? me?.email ?? ""
+            return aliases.first { $0.email == "contacto@vincentoro.com" }?.email
+                ?? aliases.first { $0.email.hasSuffix("@vincentoro.com") }?.email
+                ?? aliases.first { $0.ident == "santoro" && !$0.main }?.email ?? me?.email ?? ""
         }()
         compose = Draft(from: from, to: to, subject: subject, body: body, replyTo: reply)
     }
@@ -314,7 +373,7 @@ final class Store: ObservableObject {
     }
 
     // MARK: resumen del día (sin IA: solo datos reales, nunca inventa)
-    var starred: Int { (box["inbox"] ?? []).filter(\.star).count }
+    var starred: Int { (box["star"] ?? []).count }
     var digest: [DigestLine] {
         let un = (box["inbox"] ?? []).filter(\.unread).sorted { $0.when > $1.when }
         var out: [DigestLine] = []
@@ -391,7 +450,7 @@ extension Store {
 
 // MARK: AI prompts (same voice as the web app)
 enum AIPrompts {
-    static let brand = "Escribes para Hanif Hawlader, fundador de Santoro (marca de ropa de lujo de Santander, España). Estilo: elegante, breve, cálido, sin emojis, sin exageraciones."
+    static let brand = "Escribes para Hanif Hawlader, fundador de Vincentoro (marca de ropa de lujo de Santander, España). Estilo: elegante, breve, cálido, sin emojis, sin exageraciones."
     static let fmt = "Marca con **negrita** las palabras clave (fechas, horas, precios, cantidades, plazos, lo que hay que hacer) y con ==dobles iguales== lo más importante (máximo 2). No uses otro formato."
 
     static func strip(_ s: String) -> String { s.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "==", with: "") }

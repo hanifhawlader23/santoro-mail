@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import QuickLook
 #if os(iOS)
 import UIKit
 #else
@@ -61,7 +62,7 @@ struct Sidebar: View {
             HStack(spacing: 12) {
                 SantoroAvatar(size: 46)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("SANTORO").font(Brand.f(15, .medium)).tracking(4).foregroundStyle(Brand.at)
+                    Text("VINCENTORO").font(Brand.f(15, .medium)).tracking(4).foregroundStyle(Brand.at)
                     Text("Hanif Hawlader · Mail").font(Brand.f(11)).foregroundStyle(Brand.fg3)
                 }
             }
@@ -75,23 +76,31 @@ struct Sidebar: View {
             .buttonStyle(.plain).listRowSeparator(.hidden)
 
             Section {
-                row(icon: AnyView(Image(systemName: "tray.2").foregroundStyle(Brand.at)), title: "Todas", n: s.unread(), on: s.section == .mail && s.folder == "inbox" && s.alias == nil) {
-                    s.section = .mail; s.folder = "inbox"; s.alias = nil
-                }
-                ForEach(s.aliases) { a in
-                    row(icon: AnyView(Text(a.mark).font(Brand.f(10, .medium)).foregroundStyle(.white).frame(width: 24, height: 20).background(RoundedRectangle(cornerRadius: 5).fill(a.color))),
-                        title: a.local + "@", n: s.unread(a.email), on: s.section == .mail && s.alias == a.email) {
-                        s.section = .mail; s.folder = "inbox"; s.alias = a.email
+                row(icon: AnyView(Image(systemName: "tray.2").foregroundStyle(Brand.at)), title: "Todas las bandejas", n: s.unread(), on: s.section == .mail && s.folder == "inbox" && s.alias == nil && s.acct == nil) { s.open("inbox") }
+                row(icon: AnyView(Image(systemName: "heart.fill").foregroundStyle(Color(hex: "#C0395A"))), title: "Favoritos", n: s.box["star"]?.count ?? 0, on: s.section == .mail && s.folder == "star") { s.open("star") }
+                row(icon: AnyView(Image(systemName: "paperplane").foregroundStyle(Brand.fg2)), title: "Todos los enviados", n: 0, on: s.section == .mail && s.folder == "sent" && s.acct == nil && s.alias == nil) { s.open("sent") }
+            } header: { Cap("Todas las cuentas") }
+            ForEach(["z", "ms"], id: \.self) { k in
+                let main = k == "z" ? "contacto@vincentoro.com" : (s.me?.email ?? "")
+                Section {
+                    row(icon: AnyView(Image(systemName: "tray").foregroundStyle(Store.acctColor(k))), title: "Bandeja de entrada", n: s.unread(acct: k), on: s.section == .mail && s.folder == "inbox" && s.acct == k) { s.open("inbox", acct: k) }
+                    row(icon: AnyView(Image(systemName: "paperplane").foregroundStyle(Store.acctColor(k))), title: "Enviados", n: 0, on: s.section == .mail && s.folder == "sent" && s.acct == k) { s.open("sent", acct: k) }
+                    ForEach(s.aliases.filter { $0.acct == k && $0.email != main }) { a in
+                        row(icon: AnyView(Text(a.mark).font(Brand.f(10, .medium)).foregroundStyle(.white).frame(width: 24, height: 20).background(RoundedRectangle(cornerRadius: 5).fill(a.color))),
+                            title: a.local + "@", n: s.unread(a.email), on: s.section == .mail && s.alias == a.email) { s.open("inbox", alias: a.email) }
+                    }
+                } header: {
+                    HStack(spacing: 8) {
+                        SantoroAvatar(size: 22, who: k == "z" ? "santoro" : "hanif")
+                        VStack(alignment: .leading, spacing: 0) { Cap(Store.acctName(k)); Text(main).font(Brand.f(10)).foregroundStyle(Brand.fg3) }
                     }
                 }
-            } header: { Cap("Bandejas") }
+            }
 
             Section {
-                ForEach(FOLDERS.dropFirst(), id: \.0) { f in
+                ForEach(FOLDERS.filter { !["inbox", "star", "sent"].contains($0.0) }, id: \.0) { f in
                     row(icon: AnyView(Image(systemName: f.2).foregroundStyle(Brand.fg2)), title: f.1, n: f.0 == "drafts" ? (s.box["drafts"]?.count ?? 0) : 0,
-                        on: s.section == .mail && s.folder == f.0 && s.alias == nil) {
-                        s.section = .mail; s.folder = f.0; s.alias = nil
-                    }
+                        on: s.section == .mail && s.folder == f.0 && s.alias == nil && s.acct == nil) { s.open(f.0) }
                 }
             } header: { Cap("Carpetas") }
 
@@ -103,7 +112,7 @@ struct Sidebar: View {
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .background(Brand.bg)
-        .navigationTitle("Santoro")
+        .navigationTitle("Vincentoro")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -150,9 +159,11 @@ struct MailList: View {
                 #if os(iOS)
                 ExpiryBanner().listRowSeparator(.hidden).listRowBackground(Color.clear)
                 #endif
-                if s.alias == nil { greeting.listRowSeparator(.hidden).listRowBackground(Color.clear) }
-                chips.listRowSeparator(.hidden).listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 8, trailing: 0))
+                if s.alias == nil && s.acct == nil {
+                    greeting.listRowSeparator(.hidden).listRowBackground(Color.clear)
+                    chips.listRowSeparator(.hidden).listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 8, trailing: 0))
+                }
             }
             if rows.isEmpty && !s.loading {
                 VStack(spacing: 10) {
@@ -170,12 +181,14 @@ struct MailList: View {
                         Button { s.composeNew(reply: m) } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }.tint(Color(red: 0.18, green: 0.42, blue: 0.40))
                     }
                     .swipeActions(edge: .leading, allowsFullSwipe: false) {       // → me encanta · destacar · leído
+                        Button { Task { await s.toggleLove(m) } } label: { Label(s.isLoved(m) ? "Quitar" : "Me encanta", systemImage: s.isLoved(m) ? "heart.slash" : "heart.fill") }.tint(Color(red: 0.75, green: 0.22, blue: 0.35))
                         Button { act(m, "star") } label: { Label(m.star ? "Quitar" : "Destacar", systemImage: m.star ? "star.slash" : "star") }.tint(Color(red: 0.55, green: 0.42, blue: 0.26))
                         Button { act(m, "read") } label: { Label(m.unread ? "Leído" : "No leído", systemImage: m.unread ? "envelope.open" : "envelope.badge") }.tint(Color(red: 0.14, green: 0.28, blue: 0.42))
                     }
                     .contextMenu {
                         Button(m.unread ? "Marcar como leído" : "Marcar como no leído") { Task { await s.setRead(m, m.unread) } }
                         Button(m.star ? "Quitar destacado" : "Destacar") { Task { await s.toggleStar(m) } }
+                        Button(s.isLoved(m) ? "Quitar me encanta" : "Me encanta ♥") { Task { await s.toggleLove(m) } }
                         Button("Responder") { s.composeNew(to: m.from.e, subject: "Re: " + m.sub, reply: m) }
                         Divider()
                         Button("Spam") { Task { await s.move(m, to: "spam") } }
@@ -226,7 +239,7 @@ struct MailList: View {
 
     func link(_ m: Mail) -> some View {
         // al tocar, la lista marca la selección y PhoneMain/WideMain abren el correo
-        MailRow(m: m, alias: s.aliasFor(m), sent: s.folder == "sent" || s.folder == "drafts", track: s.folder == "sent" ? s.trackFor(m) : nil)
+        MailRow(m: m, alias: s.aliasFor(m), acct: s.acctOf(m), loved: s.isLoved(m), sent: s.folder == "sent" || s.folder == "drafts", track: s.folder == "sent" ? s.trackFor(m) : nil)
             .contentShape(Rectangle())
             .tag(m.id)
     }
@@ -243,15 +256,12 @@ struct MailList: View {
             let cal = Calendar.current
             let h = cal.component(.hour, from: d)
             let g = h < 6 ? "Buenas noches" : h < 14 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches"
-            let left = (cal.range(of: .day, in: .month, for: d)?.count ?? 30) - cal.component(.day, from: d)
-            let month = d.formatted(Date.FormatStyle(locale: es).month(.wide))
             VStack(alignment: .leading, spacing: 11) {
                 HStack(alignment: .center, spacing: 11) {
                     SantoroAvatar(size: 44, who: "hanif")
                     VStack(alignment: .leading, spacing: 1) {
                         Text("\(g), Hanif").font(Brand.f(18, .medium)).foregroundStyle(Brand.fg).lineLimit(1).minimumScaleFactor(0.8)
                         Text(day(d, es)).font(Brand.f(12.5)).foregroundStyle(Brand.fg3).lineLimit(1)
-                        Text(left == 0 ? "Último día de \(month)" : "Quedan \(left) días de \(month)").font(Brand.f(11)).foregroundStyle(Brand.at.opacity(0.85))
                     }
                     Spacer(minLength: 4)
                     Text(d.formatted(Date.FormatStyle(locale: es).hour(.twoDigits(amPM: .omitted)).minute()))
@@ -260,9 +270,9 @@ struct MailList: View {
                         .background(RoundedRectangle(cornerRadius: 10).fill(Brand.wine))
                 }
                 HStack(spacing: 6) {
-                    stat("envelope.badge", s.unread(), "sin leer")
-                    stat("clock", s.waiting, "esperando")
-                    stat("star", s.starred, "destacados")
+                    Button { s.quick = s.quick == "unread" ? "all" : "unread" } label: { stat("envelope.badge", s.unread(), "sin leer") }.buttonStyle(.plain)
+                    Button { s.section = .track } label: { stat("clock", s.waiting, "esperando") }.buttonStyle(.plain)
+                    Button { s.open("star") } label: { stat("heart", s.starred, "favoritos") }.buttonStyle(.plain)
                 }
                 Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { showDigest.toggle() } } label: {
                     HStack(spacing: 6) {
@@ -310,10 +320,29 @@ struct MailList: View {
     var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                chip(title: "Todo", color: Brand.wine, n: s.unread(), on: s.alias == nil) { s.alias = nil }
-                ForEach(s.aliases) { a in chip(title: a.local, color: a.color, n: s.unread(a.email), on: s.alias == a.email) { s.alias = a.email } }
+                qchip("all", "Todo", nil, Brand.wine)
+                qchip("unread", "Sin leer", "envelope.badge", Color(hex: "#24476B"))
+                qchip("star", "Destacados", "star.fill", Color(hex: "#8C6A43"))
+                qchip("love", "Me encanta", "heart.fill", Color(hex: "#C0395A"))
+                qchip("z", "Vincentoro", nil, Store.acctColor("z"))
+                qchip("ms", "Hanif", nil, Color(hex: "#5E574D"))
             }.padding(.trailing, 12)
         }
+    }
+    func qchip(_ k: String, _ title: String, _ icon: String?, _ color: Color) -> some View {
+        let on = s.quick == k && s.alias == nil && s.acct == nil
+        let n = k == "all" ? 0 : s.quickCount(k)
+        return Button { withAnimation(.easeOut(duration: 0.18)) { s.alias = nil; s.acct = nil; s.quick = k } } label: {
+            HStack(spacing: 5) {
+                if let icon { Image(systemName: icon).font(.system(size: 11, weight: .semibold)) } else if k != "all" { Circle().fill(on ? Color.white : color).frame(width: 7, height: 7) }
+                Text(title).font(Brand.f(13, on ? .medium : .regular))
+                if n > 0 { Text("\(n)").font(Brand.f(11, .semibold)).opacity(0.85) }
+            }
+            .foregroundStyle(on ? Color.white : Brand.fg2)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Capsule().fill(on ? color : Brand.card))
+            .overlay(Capsule().stroke(on ? color : Brand.line, lineWidth: 1))
+        }.buttonStyle(.plain)
     }
     func chip(title: String, color: Color, n: Int, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -333,6 +362,8 @@ struct MailList: View {
 struct MailRow: View {
     let m: Mail
     let alias: Alias?
+    var acct = "ms"
+    var loved = false
     var sent = false
     var track: Track? = nil
     var body: some View {
@@ -352,7 +383,12 @@ struct MailRow: View {
                 Text(AIPrompts.strip(m.snip).replacingOccurrences(of: "\n", with: " "))
                     .font(Brand.f(13)).foregroundStyle(Brand.fg3).lineLimit(2)
                 HStack(spacing: 8) {
-                    if let a = alias { Text(a.mark).font(Brand.f(9.5, .medium)).tracking(1).foregroundStyle(c).padding(.horizontal, 5).padding(.vertical, 1).overlay(RoundedRectangle(cornerRadius: 3).stroke(c.opacity(0.5))) }
+                    HStack(spacing: 4) {
+                        Circle().fill(Store.acctColor(acct)).frame(width: 6, height: 6)
+                        Text(Store.acctName(acct) + (alias.map { $0.main || $0.local == "contacto" ? "" : " · " + $0.local + "@" } ?? ""))
+                            .font(Brand.f(11)).foregroundStyle(Brand.fg3).lineLimit(1)
+                    }
+                    if loved { Image(systemName: "heart.fill").font(.caption).foregroundStyle(Color(hex: "#C0395A")) }
                     if m.att { Image(systemName: "paperclip").font(.caption).foregroundStyle(Brand.fg3) }
                     if m.star { Image(systemName: "star.fill").font(.caption).foregroundStyle(Brand.at) }
                     if m.pri == true { Image(systemName: "exclamationmark").font(.caption.bold()).foregroundStyle(Brand.at) }
@@ -374,6 +410,8 @@ struct Reader: View {
     let mail: Mail
     @State private var detail: Detail?
     @State private var aiBusy = false
+    @State private var qlURL: URL?
+    @State private var attBusy: String?
     var body: some View {
         let a = s.aliasFor(mail), c = a?.color ?? Brand.wine
         VStack(alignment: .leading, spacing: 0) {
@@ -409,11 +447,21 @@ struct Reader: View {
                     pill("Reenviar", "arrowshape.turn.up.right") { s.composeNew(subject: "Fwd: " + mail.sub, body: "\n\n---------- Reenviado ----------\nDe: \(mail.from.n) <\(mail.from.e)>\nAsunto: \(mail.sub)\n\n" + mail.snip) }
                     pill("", "trash") { Task { await s.move(mail, to: "trash") } }
                     pill("", mail.star ? "star.fill" : "star") { Task { await s.toggleStar(mail) } }
+                    pill("", s.isLoved(mail) ? "heart.fill" : "heart") { Task { await s.toggleLove(mail) } }
                 }
                 }
                 if let atts = detail?.atts, !atts.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack { ForEach(atts) { at in Label(at.name, systemImage: "paperclip").font(Brand.f(12)).padding(.horizontal, 10).padding(.vertical, 6).background(RoundedRectangle(cornerRadius: 8).fill(Brand.card)) } }
+                        HStack { ForEach(atts) { at in
+                            Button { Task { await openAtt(at) } } label: {
+                                HStack(spacing: 6) {
+                                    if attBusy == at.id { ProgressView().controlSize(.mini) } else { Image(systemName: at.name.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "paperclip") }
+                                    Text(at.name).lineLimit(1)
+                                }
+                                .font(Brand.f(12)).foregroundStyle(Brand.fg).padding(.horizontal, 10).padding(.vertical, 7)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Brand.card))
+                            }.buttonStyle(.plain)
+                        } }
                     }
                 }
             }
@@ -426,6 +474,7 @@ struct Reader: View {
             }
         }
         .background(Brand.bg)
+        .quickLookPreview($qlURL)
         .task {
             detail = await s.detail(mail)
             if mail.unread { await s.setRead(mail, true) }
@@ -447,6 +496,20 @@ struct Reader: View {
                 .background(RoundedRectangle(cornerRadius: 9).fill(Brand.card))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line))
         }.buttonStyle(.plain)
+    }
+
+    func openAtt(_ at: Att) async {
+        attBusy = at.id
+        defer { attBusy = nil }
+        do {
+            let d = try await API.shared.req("/message/\(API.enc(mail.id))/att/\(API.enc(at.id))")
+            let safe = at.name.replacingOccurrences(of: "/", with: "-")
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("att-\(abs(at.id.hashValue))", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent(safe.isEmpty ? "archivo" : safe)
+            try d.write(to: url, options: .atomic)
+            qlURL = url
+        } catch { s.message = "No se pudo abrir \(at.name)" }
     }
 }
 

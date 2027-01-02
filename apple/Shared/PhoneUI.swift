@@ -53,7 +53,7 @@ struct Splash: View {
             Brand.wine.ignoresSafeArea()
             VStack(spacing: 14) {
                 SwayLogo(size: 130)
-                Text("SANTORO").font(Brand.f(21, .medium)).tracking(9).foregroundStyle(Brand.cream).padding(.top, 8)
+                Text("VINCENTORO").font(Brand.f(21, .medium)).tracking(9).foregroundStyle(Brand.cream).padding(.top, 8)
                 Text("MAIL").font(Brand.f(11.5)).tracking(5).foregroundStyle(Brand.cream.opacity(0.6))
                 HStack(spacing: 8) {
                     ProgressView().tint(Brand.cream).controlSize(.small)
@@ -156,8 +156,8 @@ enum AppExpiry {
             let when = exp.addingTimeInterval(-days * 86400)
             guard when > Date() else { continue }
             let n = UNMutableNotificationContent()
-            n.title = "Santoro Mail caduca en \(Int(days)) día\(days == 1 ? "" : "s")"
-            n.body = "Abre Santoro Mail y pulsa «Renovar ahora» (Mac encendido, iPhone en su Wi-Fi o con cable)."
+            n.title = "Vincentoro Mail caduca en \(Int(days)) día\(days == 1 ? "" : "s")"
+            n.body = "Abre Vincentoro Mail y pulsa «Renovar ahora» (Mac encendido, iPhone en su Wi-Fi o con cable)."
             n.sound = .default
             let t = UNTimeIntervalNotificationTrigger(timeInterval: when.timeIntervalSinceNow, repeats: false)
             c.add(UNNotificationRequest(identifier: id, content: n, trigger: t))
@@ -342,7 +342,7 @@ struct SideMenu: View {
             HStack(spacing: 12) {
                 SantoroAvatar(size: 48)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("SANTORO").font(Brand.f(16, .medium)).tracking(5).foregroundStyle(Brand.at)
+                    Text("VINCENTORO").font(Brand.f(16, .medium)).tracking(5).foregroundStyle(Brand.at)
                     Text("Hanif Hawlader · Mail").font(Brand.f(11.5)).foregroundStyle(Brand.fg3)
                 }
                 Spacer()
@@ -363,17 +363,19 @@ struct SideMenu: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 2) {
-                    head("Bandejas")
-                    item(AnyView(Image(systemName: "tray.2.fill").foregroundStyle(Brand.at)), "Todas", s.unread(),
-                         s.section == .mail && s.folder == "inbox" && s.alias == nil) { s.section = .mail; s.folder = "inbox"; s.alias = nil }
-                    ForEach(s.aliases) { a in
-                        item(AnyView(Text(a.mark).font(Brand.f(9.5, .medium)).foregroundStyle(.white).frame(width: 24, height: 20).background(RoundedRectangle(cornerRadius: 6).fill(a.color))),
-                             a.local + "@", s.unread(a.email), s.section == .mail && s.alias == a.email) { s.section = .mail; s.folder = "inbox"; s.alias = a.email }
-                    }
+                    head("Todas las cuentas")
+                    item(AnyView(Image(systemName: "tray.2.fill").foregroundStyle(Brand.at)), "Todas las bandejas", s.unread(),
+                         s.section == .mail && s.folder == "inbox" && s.alias == nil && s.acct == nil) { s.open("inbox") }
+                    item(AnyView(Image(systemName: "heart.fill").foregroundStyle(Color(hex: "#C0395A"))), "Favoritos", s.box["star"]?.count ?? 0,
+                         s.section == .mail && s.folder == "star") { s.open("star") }
+                    item(AnyView(Image(systemName: "paperplane").foregroundStyle(Brand.fg2)), "Todos los enviados", 0,
+                         s.section == .mail && s.folder == "sent" && s.acct == nil && s.alias == nil) { s.open("sent") }
+                    account("z")
+                    account("ms")
                     head("Carpetas")
-                    ForEach(FOLDERS.dropFirst(), id: \.0) { f in
+                    ForEach(FOLDERS.filter { !["inbox", "star", "sent"].contains($0.0) }, id: \.0) { f in
                         item(AnyView(Image(systemName: f.2).foregroundStyle(Brand.fg2)), f.1, f.0 == "drafts" ? (s.box["drafts"]?.count ?? 0) : 0,
-                             s.section == .mail && s.folder == f.0 && s.alias == nil) { s.section = .mail; s.folder = f.0; s.alias = nil }
+                             s.section == .mail && s.folder == f.0 && s.alias == nil && s.acct == nil) { s.open(f.0) }
                     }
                     head("Herramientas")
                     item(AnyView(Image(systemName: "eye").foregroundStyle(Brand.fg2)), "Seguimiento", s.waiting, s.section == .track) { s.section = .track }
@@ -395,6 +397,47 @@ struct SideMenu: View {
             .onEnded { v in if v.translation.width < -70 { close() } })
     }
 
+
+    /// tarjeta de una cuenta: cabecera + su bandeja, sus enviados y sus alias
+    @ViewBuilder func account(_ k: String) -> some View {
+        let z = k == "z"
+        let main = z ? "contacto@vincentoro.com" : (s.me?.email ?? "contacto@hanifhawlader.com")
+        let als = s.aliases.filter { $0.acct == k && $0.email != main }
+        let col = Store.acctColor(k)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 11) {
+                SantoroAvatar(size: 38, who: z ? "santoro" : "hanif")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(z ? "VINCENTORO" : "HANIF HAWLADER").font(Brand.f(12.5, .medium)).tracking(2.5).foregroundStyle(Brand.fg)
+                    Text(main).font(Brand.f(11)).foregroundStyle(Brand.fg3).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer()
+                Text(z ? "ZOHO" : "MICROSOFT").font(Brand.f(8.5, .medium)).tracking(1.2).foregroundStyle(Brand.fg3)
+                    .padding(.horizontal, 6).padding(.vertical, 2).overlay(Capsule().stroke(Brand.line))
+            }
+            .padding(.horizontal, 12).padding(.vertical, 11)
+            .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(col).frame(width: 3).padding(.vertical, 12) }
+            Divider().overlay(Brand.line)
+            VStack(alignment: .leading, spacing: 1) {
+                item(AnyView(Image(systemName: "tray").foregroundStyle(col)), "Bandeja de entrada", s.unread(acct: k),
+                     s.section == .mail && s.folder == "inbox" && s.acct == k) { s.open("inbox", acct: k) }
+                item(AnyView(Image(systemName: "paperplane").foregroundStyle(col)), "Enviados", 0,
+                     s.section == .mail && s.folder == "sent" && s.acct == k) { s.open("sent", acct: k) }
+                if !als.isEmpty {
+                    Text("ALIAS · \(als.count)").font(Brand.f(9.5, .medium)).tracking(2).foregroundStyle(Brand.fg3)
+                        .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 2)
+                    ForEach(als) { a in
+                        item(AnyView(Text(a.mark).font(Brand.f(9, .medium)).foregroundStyle(.white).frame(width: 22, height: 18).background(RoundedRectangle(cornerRadius: 5).fill(a.color))),
+                             a.local + "@", s.unread(a.email), s.section == .mail && s.alias == a.email) { s.open("inbox", alias: a.email) }
+                    }
+                }
+            }
+            .padding(6)
+        }
+        .background(RoundedRectangle(cornerRadius: 16).fill(Brand.card))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line, lineWidth: 1))
+        .padding(.top, 14)
+    }
     func head(_ t: String) -> some View { Cap(t).padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 4) }
 
     func item(_ icon: AnyView, _ title: String, _ n: Int, _ on: Bool, _ action: @escaping () -> Void) -> some View {

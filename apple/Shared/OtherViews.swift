@@ -583,7 +583,7 @@ struct SettingsView: View {
 
             Section {
                 SigPreview(k: "hanif", title: "Hanif Hawlader")
-                SigPreview(k: "santoro", title: "Santoro")
+                SigPreview(k: "santoro", title: "Vincentoro")
                 Link(destination: URL(string: BASE)!) { Label("Cambiar textos de la firma (web)", systemImage: "safari") }
             } header: { Cap("Firmas") } footer: { Text("La firma se elige sola según la dirección desde la que envías.").font(Brand.f(12)) }
 

@@ -1,7 +1,7 @@
 /* ===== Vincentoro Mail · firmas (un solo diseño para la app web, la app nativa y el servidor) ===== */
 const SIG_DEF = {
-  santoro: { st: 'anim', n: 'Hanif Hawlader', r: 'Fundador', e: 'santoro@hanifhawlader.com', w: 'hanifhawlader.com', c: 'Santander · España', l: 'Elegancia, hecha a mano.',
-    ph: '', ig: '', yt: '', tt: '', wa: '', li: '', cta: 'Descubre Vincentoro', cu: 'hanifhawlader.com',
+  santoro: { st: 'anim', n: 'Hanif Hawlader', r: 'Fundador', e: 'contacto@vincentoro.com', w: 'www.vincentoro.com', c: 'Cantabria · España', l: 'Elegancia, hecha a mano.',
+    ph: '', ig: '', yt: '', tt: '', wa: '', li: '', cta: 'Descubre Vincentoro', cu: 'www.vincentoro.com',
     legal: '' },
   hanif: { st: 'anim', n: 'Hanif Hawlader', r: 'Fundador de Vincentoro', e: 'contacto@hanifhawlader.com', w: 'hanifhawlader.com', c: 'Cantabria · España', l: '',
     ph: '', ig: '', yt: '', tt: '', wa: '', li: '', cta: '', cu: '',
@@ -26,7 +26,6 @@ function sigMarkup(s0, k, img, av) {
   const link = (u, txt) => `<a href="${E(u)}" style="color:${INK};text-decoration:none">${txt}</a>`;
   const ico = (n, sz) => `<img src="${img('c-' + n + '.png')}" width="${sz}" height="${sz}" alt="" style="display:inline-block;width:${sz}px;height:${sz}px;border:0;vertical-align:-3px">`;
   const items = [
-    s.e && ['mail', link('mailto:' + s.e, E(s.e))],
     s.w && ['web', link(sgUrl('w', s.w), E(s.w))],
     s.ph && ['phone', link('tel:' + String(s.ph).replace(/[^\d+]/g, ''), E(s.ph))],
     s.c && ['pin', `<span style="color:${MUT}">${E(s.c)}</span>`]
@@ -45,13 +44,13 @@ function sigMarkup(s0, k, img, av) {
     // Compacta (300 px). Todo son imágenes con fondo vino propio: Gmail en modo oscuro no puede cambiar sus colores.
     // Cabecera: logo siempre en movimiento + nombre y cargo en El Messiri → enlaza a la web.
     const web = s.w ? sgUrl('w', s.w) : '';
-    const rows = s.rows && s.rows.v && s.rows.h && /\|v2$/.test(s.rows.h) ? s.rows : null;
+    const rows = s.rows && s.rows.v && s.rows.h && /\|v2w$/.test(s.rows.h) ? s.rows : null;
     const cell = 'padding:0;font-size:0;line-height:0;mso-line-height-rule:exactly';
     const rowImg = (r, href, alt, h, rad) => `<tr><td style="${cell}">${href ? `<a href="${E(href)}" style="text-decoration:none">` : ''}<img src="${img('sigimg-' + k + '-' + r + '.png')}&r=${rows.v}" width="300" height="${h}" alt="${E(alt)}" style="display:block;width:300px;max-width:100%;height:auto;border:0;${rad}">${href ? '</a>' : ''}</td></tr>`;
     const info = rows
-      ? (s.e ? rowImg('mail', 'mailto:' + s.e, s.e, 24, s.w ? '' : 'border-radius:0 0 12px 12px') : '') + (s.w ? rowImg('web', web, s.w, 32, 'border-radius:0 0 12px 12px') : '')
+      ? (s.w ? rowImg('web', web, s.w, 32, 'border-radius:0 0 12px 12px') : '')
       : '';
-    const textInfo = rows ? '' : `<div style="${FF};font-size:12px;line-height:1.6;color:${INK};padding-top:6px">${[s.e && link('mailto:' + s.e, E(s.e)), s.w && link(web, E(s.w))].filter(Boolean).join(' &nbsp;·&nbsp; ')}</div>`;
+    const textInfo = rows ? '' : `<div style="${FF};font-size:12px;line-height:1.6;color:${INK};padding-top:6px">${[s.w && link(web, E(s.w))].filter(Boolean).join(' &nbsp;·&nbsp; ')}</div>`;
     const rsoc = SOCIALS.filter(([f]) => s[f]).map(([f, n, label]) => `<a href="${E(sgUrl(f, s[f]))}" style="text-decoration:none;display:inline-block;margin:0 5px 0 0"><img src="${img('r-' + n + '.png')}" width="24" height="24" alt="${label}" style="display:block;width:24px;height:24px;border:0;border-radius:6px"></a>`).join('');
     return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" width="300" style="border-collapse:collapse;width:300px;max-width:100%">
 <tr><td style="${cell}">${web ? `<a href="${E(web)}" style="text-decoration:none">` : ''}<img src="${img('head-' + k + '.gif')}" width="300" height="120" alt="${isS ? 'Vincentoro' : E(s.n)}" style="display:block;width:300px;max-width:100%;height:auto;border:0;border-radius:${rows ? '12px 12px 0 0' : '12px'}">${web ? '</a>' : ''}</td></tr>
@@ -72,7 +71,7 @@ ${info}
       ${socRow ? `<div style="margin-top:12px">${socRow}</div>` : ''}</td></tr>`
     + (foot ? `<tr><td style="padding:0 4px">${foot}</td></tr>` : ''));
 
-  if (st === 'min') return `<div style="${FF};color:${INK};font-size:13px;line-height:1.55"><b style="font-weight:500">${E(s.n)}</b> <span style="color:${W}">—</span> ${E(s.r)}${isS ? ' · Vincentoro' : ''}<br><span style="font-size:12px;color:${MUT}">${E(s.e)}${s.w ? ' · ' + E(s.w) : ''}${s.ph ? ' · ' + E(s.ph) : ''}</span>${soc ? `<div style="margin-top:8px">${soc}</div>` : ''}${s.legal ? `<div style="font-size:10px;color:#9a948e;margin-top:8px">${E(s.legal)}</div>` : ''}</div>`;
+  if (st === 'min') return `<div style="${FF};color:${INK};font-size:13px;line-height:1.55"><b style="font-weight:500">${E(s.n)}</b> <span style="color:${W}">—</span> ${E(s.r)}${isS ? ' · Vincentoro' : ''}<br><span style="font-size:12px;color:${MUT}">${[s.w && E(s.w), s.ph && E(s.ph)].filter(Boolean).join(' · ')}</span>${soc ? `<div style="margin-top:8px">${soc}</div>` : ''}${s.legal ? `<div style="font-size:10px;color:#9a948e;margin-top:8px">${E(s.legal)}</div>` : ''}</div>`;
 
   // clásica
   const mark = isS ? `<img src="${img('rider-wine.png')}" width="58" alt="Vincentoro" style="display:block;border:0">` : pic.replace(/76/g, '62');
