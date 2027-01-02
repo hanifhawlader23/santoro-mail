@@ -42,7 +42,7 @@ function detectAliases(raw){const found=new Set();
 const NATIVE=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.santoro;
 const nativeMsg=m=>{try{NATIVE&&NATIVE.postMessage(m)}catch(e){}};
 const CATN={prov:'Proveedores',cli:'Clientes',ped:'Pedidos',col:'Colaboraciones'};
-function pickTo(x){const all=[...(x.to||[]),...(x.cc||[])];const al=ALIASES.map(a=>a.email);return all.find(a=>al.includes(a))||ME.email}
+function pickTo(x){const all=[...(x.to||[]),...(x.cc||[])];const al=ALIASES.map(a=>a.email);return all.find(a=>al.includes(a))||(x.acct==='zoho'&&window.ZOHO&&window.ZOHO.email)||ME.email}
 function catOf(x,to){for(const [k,v] of Object.entries(CATN))if((x.cats||[]).includes(v))return k;
   if(/^pedidos@/.test(to))return 'ped';if(/^(hola|club)@/.test(to))return 'cli';return 'otr'}
 function mapMail(x){const to=pickTo(x);const sz=(prefs.snz||{})[x.id];
