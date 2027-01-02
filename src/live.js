@@ -111,19 +111,17 @@ function collectPrefs(){return {zdef:prefs.zdef,templates,sigs,favs,rules,aliase
 function savePrefs(){clearTimeout(saveT);saveT=setTimeout(()=>{sigRowsAll();prefs=collectPrefs();A('/prefs',{method:'PUT',body:prefs}).catch(fail)},700)}
 /* filas de la firma (correo, web, ciudad) dibujadas en El Messiri y guardadas como imagen: así se ven igual en cualquier correo */
 let rowsBusy=false,rowsT;
-async function sigRows(k){const s=Object.assign({},SIG_DEF[k],sigs[k]||{}),h=[s.e,s.w,'v3'].join('|');
+async function sigRows(k){const s=Object.assign({},SIG_DEF[k],sigs[k]||{}),h=[s.w,'v2w'].join('|');
  if(sigs[k]&&sigs[k].rows&&sigs[k].rows.h===h)return false;
- try{await document.fonts.load('500 20px "El Messiri"')}catch(e){}
- if(!document.fonts.check('500 20px "El Messiri"'))return false;      // sin la fuente no dibujamos (se reintenta luego)
+ try{await document.fonts.load('500 21px "El Messiri"')}catch(e){}
+ if(!document.fonts.check('500 21px "El Messiri"'))return false;      // sin la fuente no dibujamos (se reintenta luego)
  const icon=n=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=`/brand/w-${n}.png?v=${(window.BRANDV||{})['w-'+n+'.png']||''}`});
- // franja vino oscuro OPACA bajo la cabecera (Gmail en modo oscuro no la cambia); 480x76 = 240x38 en el correo
- const draw=async(txt,ic,side)=>{const W=480,H=76,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#4A1523';x.fillRect(0,0,W,H);
-  x.fillStyle='rgba(201,168,106,.55)';x.fillRect(0,0,W,2);if(side==='l'){x.fillStyle='rgba(201,168,106,.35)';x.fillRect(W-2,16,2,H-32)}
-  let fs=20;x.font=`500 ${fs}px "El Messiri", Georgia, serif`;try{x.letterSpacing='1px'}catch(e){}
-  while(x.measureText(txt).width>W-90&&fs>13){fs--;x.font=`500 ${fs}px "El Messiri", Georgia, serif`}
-  x.textBaseline='middle';const im=await icon(ic),iw=im?22:0,gap=im?10:0,tw=x.measureText(txt).width,st=Math.max(6,(W-(iw+gap+tw))/2),ty=H/2+1;
-  if(im)x.drawImage(im,st,ty-11,22,22);x.fillStyle='#F7F5E9';x.fillText(txt,st+iw+gap,ty+1);return c.toDataURL('image/png')};
- const jobs=[];if(s.e)jobs.push(['mail',await draw(s.e,'mail','l')]);if(s.w)jobs.push(['web',await draw(s.w,'web','r')]);
+ // fondo vino OPACO (igual que la cabecera): así Gmail en modo oscuro no lo cambia
+ const draw=async(txt,ic,hh,ty)=>{const c=document.createElement('canvas');c.width=600;c.height=hh;const x=c.getContext('2d');x.fillStyle='#5B1A2C';x.fillRect(0,0,600,hh);
+  x.font='500 21px "El Messiri", Georgia, serif';x.textBaseline='middle';try{x.letterSpacing='1.2px'}catch(e){}
+  const im=await icon(ic),iw=im?26:0,gap=im?12:0,tw=x.measureText(txt).width,st=Math.max(4,(600-(iw+gap+tw))/2);
+  if(im)x.drawImage(im,st,ty-13,26,26);x.fillStyle='#F7F5E9';x.fillText(txt,st+iw+gap,ty+1);return c.toDataURL('image/png')};
+ const jobs=[];if(s.w)jobs.push(['web',await draw(s.w,'web',64,26)]);
  for(const [r,d] of jobs)await A(`/sigimg/${k}/${r}`,{method:'PUT',body:{data:d}});
  sigs[k]=Object.assign(sigs[k]||{},{rows:{h,v:Date.now()}});return true}
 function sigRowsAll(){clearTimeout(rowsT);rowsT=setTimeout(async()=>{if(rowsBusy)return;rowsBusy=true;try{let ch=false;for(const k of ['hanif','santoro'])ch=(await sigRows(k))||ch;if(ch){savePrefs();if(S.view==='tpl')renderTpl()}}catch(e){}rowsBusy=false},1500)}
@@ -224,7 +222,7 @@ function liveError(msg){loadingScreen(false);let el=document.getElementById('liv
   try{
     const me=await A('/me');Object.assign(ME,me);window.ZOHO=me.zoho||null;
     prefs=await A('/prefs').catch(()=>({}));
-    if(prefs.templates)templates=prefs.templates;if(prefs.sigs){sigs=prefs.sigs;if(sigs.hanif&&/producci[oó]n y direcci[oó]n creativa/i.test(sigs.hanif.r||''))sigs.hanif.r='Fundador de Vincentoro';if(sigs.hanif&&/Cantabria/.test(sigs.hanif.c||''))sigs.hanif.c='';if(sigs.santoro&&me.zoho&&me.zoho.email&&/@hanifhawlader\.com$/.test(sigs.santoro.e||'')){sigs.santoro.e=me.zoho.email;if(sigs.santoro.rows)delete sigs.santoro.rows}if(sigs.hanif&&/Vincentoro/.test(sigs.hanif.r||''))sigs.hanif.r=sigs.hanif.r.replace(/Vincentoro/g,'Vincentoro')}if(prefs.rules)rules=prefs.rules;
+    if(prefs.templates)templates=prefs.templates;if(prefs.sigs){sigs=prefs.sigs;if(sigs.hanif&&/producci[oó]n y direcci[oó]n creativa/i.test(sigs.hanif.r||''))sigs.hanif.r='Fundador de Vincentoro';if(sigs.hanif&&/Cantabria/.test(sigs.hanif.c||''))sigs.hanif.c='';if(sigs.santoro&&me.zoho&&me.zoho.email&&/@hanifhawlader\.com$/.test(sigs.santoro.e||'')){sigs.santoro.e=me.zoho.email;if(sigs.santoro.rows)delete sigs.santoro.rows}if(sigs.santoro){if(!sigs.santoro.w||/hanifhawlader\.com/.test(sigs.santoro.w)){sigs.santoro.w='www.vincentoro.com';delete sigs.santoro.rows}if(!sigs.santoro.cu||/hanifhawlader\.com/.test(sigs.santoro.cu))sigs.santoro.cu='www.vincentoro.com'}if(sigs.hanif&&/Vincentoro/.test(sigs.hanif.r||''))sigs.hanif.r=sigs.hanif.r.replace(/Vincentoro/g,'Vincentoro')}if(prefs.rules)rules=prefs.rules;
     favs=prefs.favs||[];loves=prefs.loves||[];AVV=prefs.av||{};cbook=prefs.cbook||[];
     if(prefs.theme){S.theme=prefs.theme;applyTheme()}
     // aliases: SOLO los reales = Microsoft (lo que creaste en GoDaddy) + los que reciben correo + los que añadiste tú a mano
