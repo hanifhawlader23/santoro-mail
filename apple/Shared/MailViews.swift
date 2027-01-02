@@ -359,6 +359,18 @@ struct MailList: View {
     }
 }
 
+/// nombre bonito: si solo viene el correo, usa la parte antes de la @ («welcome@zoho.eu» → «Zoho · welcome»)
+func prettyName(_ a: Addr) -> String {
+    let n = a.n.trimmingCharacters(in: .whitespaces)
+    guard n.isEmpty || n.contains("@") else { return n }
+    let e = a.e.lowercased()
+    if e.hasSuffix("@vincentoro.com") || e.hasSuffix("@hanifhawlader.com") { return "Tú · " + (e.split(separator: "@").first.map(String.init) ?? e) + "@" }
+    let parts = e.split(separator: "@")
+    guard parts.count == 2 else { return n.isEmpty ? a.e : n }
+    let dom = parts[1].split(separator: ".").dropLast().last.map(String.init) ?? String(parts[1])
+    return dom.prefix(1).uppercased() + dom.dropFirst()
+}
+
 struct MailRow: View {
     let m: Mail
     let alias: Alias?
@@ -368,38 +380,42 @@ struct MailRow: View {
     var track: Track? = nil
     var body: some View {
         let c = alias?.color ?? Brand.wine
+        let ac = Store.acctColor(acct)
+        let who = sent ? "Para: " + (m.to.first ?? "—") : prettyName(m.from)
         HStack(alignment: .top, spacing: 12) {
-            Rectangle().fill(c).frame(width: m.unread ? 5 : 3).opacity(m.unread ? 1 : 0.45)
-            Initials(name: sent ? (m.to.first ?? "?") : m.from.n, color: c, size: 40, ring: m.unread, email: sent ? nil : m.from.e).padding(.top, 12)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    if m.unread { Circle().fill(c).frame(width: 7, height: 7) }
-                    Text(sent ? "Para: " + (m.to.first ?? "—") : m.from.n)
-                        .font(Brand.f(15, m.unread ? .semibold : .regular)).foregroundStyle(m.unread ? Brand.fg : Brand.fg2).lineLimit(1)
+            Capsule().fill(m.unread ? c : Color.clear).frame(width: 3).padding(.vertical, 14)
+            Initials(name: sent ? (m.to.first ?? "?") : prettyName(m.from), color: c, size: 42, ring: m.unread, email: sent ? nil : m.from.e).padding(.top, 13)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(who).font(Brand.f(15.5, m.unread ? .semibold : .medium)).foregroundStyle(m.unread ? Brand.fg : Brand.fg2).lineLimit(1)
                     Spacer(minLength: 4)
+                    if m.att { Image(systemName: "paperclip").font(.system(size: 11)).foregroundStyle(Brand.fg3) }
                     Text(relTime(m.when)).font(Brand.f(12, m.unread ? .semibold : .regular)).foregroundStyle(m.unread ? c : Brand.fg3)
                 }
-                Text(m.sub).font(Brand.f(14, m.unread ? .semibold : .regular)).foregroundStyle(m.unread ? Brand.fg : Brand.fg2).lineLimit(1)
+                Text(m.sub).font(Brand.f(14.5, m.unread ? .semibold : .regular)).foregroundStyle(m.unread ? Brand.fg : Brand.fg2).lineLimit(1)
                 Text(AIPrompts.strip(m.snip).replacingOccurrences(of: "\n", with: " "))
-                    .font(Brand.f(13)).foregroundStyle(Brand.fg3).lineLimit(2)
-                HStack(spacing: 8) {
-                    HStack(spacing: 4) {
-                        Circle().fill(Store.acctColor(acct)).frame(width: 6, height: 6)
+                    .font(Brand.f(13)).foregroundStyle(Brand.fg3).lineLimit(1)
+                HStack(spacing: 7) {
+                    HStack(spacing: 5) {
+                        Circle().fill(ac).frame(width: 6, height: 6)
                         Text(Store.acctName(acct) + (alias.map { $0.main || $0.local == "contacto" ? "" : " · " + $0.local + "@" } ?? ""))
-                            .font(Brand.f(11)).foregroundStyle(Brand.fg3).lineLimit(1)
+                            .lineLimit(1)
                     }
-                    if loved { Image(systemName: "heart.fill").font(.caption).foregroundStyle(Color(hex: "#C0395A")) }
-                    if m.att { Image(systemName: "paperclip").font(.caption).foregroundStyle(Brand.fg3) }
-                    if m.star { Image(systemName: "star.fill").font(.caption).foregroundStyle(Brand.at) }
-                    if m.pri == true { Image(systemName: "exclamationmark").font(.caption.bold()).foregroundStyle(Brand.at) }
+                    .font(Brand.f(11, .medium)).foregroundStyle(ac)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Capsule().fill(ac.opacity(0.12)))
+                    Spacer(minLength: 0)
+                    if loved { Image(systemName: "heart.fill").font(.system(size: 12)).foregroundStyle(Color(hex: "#C0395A")) }
+                    if m.star { Image(systemName: "star.fill").font(.system(size: 12)).foregroundStyle(Color(hex: "#C9A86A")) }
+                    if m.pri == true { Image(systemName: "exclamationmark.circle.fill").font(.system(size: 12)).foregroundStyle(Brand.at) }
                     if let t = track {
                         let n = t.realOpens.count
                         Label(n > 0 ? "Abierto \(n)×" : "Sin abrir", systemImage: n > 0 ? "eye.fill" : "eye.slash")
                             .font(Brand.f(11, .medium)).foregroundStyle(n > 0 ? Brand.at : Brand.fg3)
                     }
-                }.padding(.top, 2)
+                }.padding(.top, 3)
             }
-            .padding(.vertical, 11)
+            .padding(.vertical, 12)
         }
     }
 }
@@ -411,6 +427,7 @@ struct Reader: View {
     @State private var detail: Detail?
     @State private var aiBusy = false
     @State private var qlURL: URL?
+    @State private var loadFailed = false
     @State private var attBusy: String?
     var body: some View {
         let a = s.aliasFor(mail), c = a?.color ?? Brand.wine
@@ -418,16 +435,25 @@ struct Reader: View {
             Rectangle().fill(c).frame(height: 4)
             VStack(alignment: .leading, spacing: 10) {
                 Text(mail.sub).font(Brand.f(24, .medium)).foregroundStyle(Brand.fg).textSelection(.enabled)
-                HStack(spacing: 12) {
-                    Initials(name: mail.from.n, color: c, size: 42)
+                let acct = s.acctOf(mail), ac = Store.acctColor(acct)
+                HStack(alignment: .top, spacing: 12) {
+                    Initials(name: prettyName(mail.from), color: c, size: 44, email: mail.from.e)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(mail.from.n).font(Brand.f(15, .medium))
-                        Text(mail.from.e).font(Brand.f(12)).foregroundStyle(Brand.fg3).textSelection(.enabled)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 4) {
-                        if let a { Label(a.email, systemImage: "tray").font(Brand.f(11.5)).foregroundStyle(c).padding(.horizontal, 9).padding(.vertical, 3).overlay(Capsule().stroke(c.opacity(0.4))) }
-                        Text(mail.when.formatted(date: .abbreviated, time: .shortened)).font(Brand.f(11.5)).foregroundStyle(Brand.fg3)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(prettyName(mail.from)).font(Brand.f(16, .medium)).foregroundStyle(Brand.fg).lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text(mail.when.formatted(date: .abbreviated, time: .shortened)).font(Brand.f(11.5)).foregroundStyle(Brand.fg3).lineLimit(1)
+                        }
+                        Text(mail.from.e).font(Brand.f(12)).foregroundStyle(Brand.fg3).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        HStack(spacing: 6) {
+                            Circle().fill(ac).frame(width: 6, height: 6)
+                            Text("para ").foregroundStyle(Brand.fg3) + Text(a?.email ?? (mail.to.first ?? "")).foregroundStyle(Brand.fg2)
+                            Text("· " + Store.acctName(acct)).foregroundStyle(ac)
+                        }
+                        .font(Brand.f(12)).lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, 9).padding(.vertical, 4)
+                        .background(Capsule().fill(ac.opacity(0.10)))
+                        .padding(.top, 3)
                     }
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -469,6 +495,16 @@ struct Reader: View {
             Divider()
             if let html = detail?.html {
                 HTMLView(html: html).background(Color.white)
+            } else if loadFailed {
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle").font(.system(size: 28)).foregroundStyle(Brand.at)
+                    Text("No se pudo abrir el correo").font(Brand.f(15, .medium)).foregroundStyle(Brand.fg)
+                    Text(AIPrompts.strip(mail.snip)).font(Brand.f(13)).foregroundStyle(Brand.fg3).multilineTextAlignment(.center).padding(.horizontal, 30)
+                    Button { loadFailed = false; Task { detail = await s.detail(mail); loadFailed = detail == nil } } label: {
+                        Label("Reintentar", systemImage: "arrow.clockwise").font(Brand.f(14, .medium)).foregroundStyle(Brand.cream)
+                            .padding(.horizontal, 18).padding(.vertical, 9).background(Capsule().fill(Brand.wine))
+                    }.buttonStyle(.plain)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -477,6 +513,7 @@ struct Reader: View {
         .quickLookPreview($qlURL)
         .task {
             detail = await s.detail(mail)
+            loadFailed = detail == nil
             if mail.unread { await s.setRead(mail, true) }
         }
         #if os(iOS)
@@ -516,10 +553,11 @@ struct Reader: View {
 /// Mail body (HTML) — our own tracking pixel is removed so reading it never counts as an "open".
 struct HTMLView {
     let html: String
+    var scroll = true
     func doc() -> String {
         let clean = html.replacingOccurrences(of: "<img[^>]+/t/o/[^>]+>", with: "", options: .regularExpression)
             .replacingOccurrences(of: "<script[\\s\\S]*?</script>", with: "", options: .regularExpression)
-        return "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{margin:0;padding:18px;font-family:-apple-system,Georgia,serif;font-size:15px;line-height:1.6;color:#111;background:#fff;word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}a{color:#5B1A2C}</style></head><body>\(clean)</body></html>"
+        return "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{margin:0;padding:\(scroll ? 18 : 0)px;font-family:-apple-system,Georgia,serif;font-size:15px;line-height:1.6;color:#111;background:\(scroll ? "#fff" : "transparent");word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}a{color:#5B1A2C}</style></head><body>\(clean)</body></html>"
     }
     final class Coord: NSObject, WKNavigationDelegate {
         func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler h: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -535,7 +573,11 @@ struct HTMLView {
         }
     }
     func makeCoordinator() -> Coord { Coord() }
-    func make(_ c: Coord) -> WKWebView { let w = WKWebView(); w.navigationDelegate = c; w.loadHTMLString(doc(), baseURL: URL(string: BASE)); return w }
+    func make(_ c: Coord) -> WKWebView { let w = WKWebView(); w.navigationDelegate = c; if !scroll { w.isOpaque = false; w.backgroundColor = .clear; 
+        #if os(iOS)
+        w.scrollView.isScrollEnabled = false; w.scrollView.backgroundColor = .clear
+        #endif
+        }; w.loadHTMLString(doc(), baseURL: URL(string: BASE)); return w }
 }
 #if os(iOS)
 extension HTMLView: UIViewRepresentable {

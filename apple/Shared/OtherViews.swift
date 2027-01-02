@@ -123,28 +123,43 @@ struct ComposeView: View {
 
     // MARK: partes
     var fromChips: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Cap("Enviar como")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(s.aliases) { a in
-                        let on = a.email == draft.from
-                        Button { withAnimation(.easeOut(duration: 0.15)) { draft.from = a.email } } label: {
+            ForEach(["z", "ms"], id: \.self) { k in
+                let list = s.aliases.filter { $0.acct == k }.sorted { ($0.local == "contacto" ? 0 : 1, $0.local) < ($1.local == "contacto" ? 0 : 1, $1.local) }
+                if !list.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Circle().fill(Store.acctColor(k)).frame(width: 7, height: 7)
+                            Text(k == "z" ? "VINCENTORO" : "HANIF HAWLADER").font(Brand.f(10.5, .medium)).tracking(2).foregroundStyle(Brand.fg2)
+                            Text(k == "z" ? "@vincentoro.com" : "@hanifhawlader.com").font(Brand.f(10.5)).foregroundStyle(Brand.fg3)
+                        }
+                        ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 7) {
-                                Text(a.mark).font(Brand.f(9.5, .medium)).foregroundStyle(.white).frame(width: 22, height: 18)
-                                    .background(RoundedRectangle(cornerRadius: 5).fill(on ? Color.white.opacity(0.22) : a.color))
-                                Text(a.local + "@").font(Brand.f(13.5, on ? .medium : .regular))
-                            }
-                            .foregroundStyle(on ? Color.white : Brand.fg2)
-                            .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-                            .background(Capsule().fill(on ? a.color : Brand.card))
-                            .overlay(Capsule().stroke(on ? a.color : Brand.line, lineWidth: 1))
-                            .shadow(color: on ? a.color.opacity(0.3) : .clear, radius: 4, y: 2)
-                        }.buttonStyle(.plain)
+                                ForEach(list) { a in
+                                    let on = a.email == draft.from
+                                    let c = Store.acctColor(k)
+                                    Button { withAnimation(.easeOut(duration: 0.15)) { draft.from = a.email } } label: {
+                                        HStack(spacing: 6) {
+                                            if on { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) }
+                                            Text(a.local + "@").font(Brand.f(13.5, on ? .medium : .regular))
+                                        }
+                                        .foregroundStyle(on ? Color.white : Brand.fg2)
+                                        .padding(.horizontal, 12).padding(.vertical, 6)
+                                        .background(Capsule().fill(on ? c : Brand.card))
+                                        .overlay(Capsule().stroke(on ? c : Brand.line, lineWidth: 1))
+                                    }.buttonStyle(.plain)
+                                }
+                            }.padding(.vertical, 1)
+                        }
                     }
-                }.padding(.vertical, 2)
+                }
             }
-            Text("Firma: \(fromAlias?.ident == "hanif" ? "Hanif Hawlader" : "Santoro") · se añade sola").font(Brand.f(11.5)).foregroundStyle(Brand.fg3)
+            HStack(spacing: 6) {
+                Image(systemName: "paperplane").font(.system(size: 11))
+                Text("Desde \(draft.from)").lineLimit(1).minimumScaleFactor(0.8)
+                Text("· firma \(draft.from.hasSuffix("@vincentoro.com") ? "Vincentoro" : "Hanif Hawlader")")
+            }.font(Brand.f(11.5)).foregroundStyle(Brand.fg3)
         }
         .padding(.bottom, 6)
     }
@@ -239,7 +254,7 @@ struct ComposeView: View {
 
     /// la firma que se añadirá (la misma imagen animada que recibe la otra persona)
     var sigCard: some View {
-        let k = fromAlias?.ident == "hanif" ? "hanif" : "santoro"
+        let k = draft.from.hasSuffix("@vincentoro.com") ? "santoro" : "hanif"
         return VStack(alignment: .leading, spacing: 8) {
             Cap("Firma que se añade")
             SigImage(k: k).id(k)
@@ -695,20 +710,19 @@ struct TemplateEditor: View {
 }
 
 /// Cabecera animada de la firma, tal como sale en el correo
+/// La firma tal como sale en el correo (la dibuja el servidor, igual que la web)
 struct SigImage: View {
     let k: String
-    var width: CGFloat = 250
-    @State private var data: Data?
+    var width: CGFloat = 300
+    @State private var html: String?
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 12).fill(Brand.wine)
-            if data != nil { GIFView(data: data).clipShape(RoundedRectangle(cornerRadius: 12)) }
-            else { ProgressView().tint(Brand.cream) }
+            if let html { HTMLView(html: html, scroll: false) }
+            else { RoundedRectangle(cornerRadius: 12).fill(Brand.wine.opacity(0.15)); ProgressView().tint(Brand.at) }
         }
-        .frame(width: width, height: width * 0.4)
-        .task {
-            guard data == nil, let u = URL(string: BASE + "/brand/head-\(k).gif") else { return }
-            data = try? await URLSession.shared.data(from: u).0
+        .frame(width: width, height: width * 0.55)
+        .task(id: k) {
+            if let d = try? await API.shared.json("/sig/\(k)"), let h = d["html"] as? String { html = h }
         }
     }
 }
@@ -716,22 +730,12 @@ struct SigImage: View {
 struct SigPreview: View {
     let k: String
     let title: String
-    @State private var data: Data?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(Brand.f(13, .medium)).foregroundStyle(Brand.fg2)
-            ZStack {
-                RoundedRectangle(cornerRadius: 12).fill(Brand.wine)
-                if data != nil { GIFView(data: data).clipShape(RoundedRectangle(cornerRadius: 12)) }
-                else { ProgressView().tint(Brand.cream) }
-            }
-            .frame(width: 250, height: 100)
+            SigImage(k: k, width: 280)
         }
         .padding(.vertical, 4)
-        .task {
-            guard data == nil, let u = URL(string: BASE + "/brand/head-\(k).gif") else { return }
-            data = try? await URLSession.shared.data(from: u).0
-        }
     }
 }
 

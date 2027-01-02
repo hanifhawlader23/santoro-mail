@@ -1277,11 +1277,11 @@ const defaultFrom=idn=>(ALIASES.find(a=>a.id===idn&&a.def)||ALIASES[0]).email;
 function openCompose(o={}){const idn=S.ident==='all'?'santoro':S.ident;
  C=Object.assign({from:S.alias||defaultFrom(idn),to:'',toName:'',sub:'',body:'',trackO:true,trackC:true,hl:true,at:'',follow:'3',ai:false,tpl:false,tone:false},o);
  $('#sheet').className='sheet';renderCompose();$('#scrim').classList.add('on');setTimeout(()=>{const f=C&&(C.to?$('#c-body'):$('#c-to'));f&&!isMobile()&&f.focus()},40)}
-function renderCompose(){const idn=idOf(C.from),h=idn==='hanif';
+function renderCompose(){const idn=acctOf(C.from)==='z'?'santoro':'hanif',h=idn==='hanif';
  $('#sheet').innerHTML=`
   <div class="sh-top ${h?'h':''}">${avSrc(idn)?`<div class="me-av"><img class="avimg" src="${avSrc(idn)}" alt=""></div>`:rider('logo')}<b>${h?'HANIF HAWLADER':'VINCENTORO'}</b><span style="font-size:11px;opacity:.7">· ${C.draftId?t('c_draft'):t('c_new')}</span><button class="x" data-act="close">${ic('x')}</button></div>
   <div class="sh-body">
-   <div class="cf"><label>${t('from')}</label><input type="hidden" id="c-from" value="${esc(C.from)}">${(()=>{const a=ALIASES.find(x=>x.email===C.from)||ALIASES[0]||{email:C.from};return `<button type="button" class="frombtn" data-act="c-frompick"><span class="amk" ${acStyle(a.email)}>${esc(a.email?aMark(a):'')}</span><span class="em">${esc(a.email)} <small>· ${a.id==='hanif'?'Hanif Hawlader':'Vincentoro'}</small></span>${ic('down')}</button>`})()}<span></span></div>
+   <div class="cf"><label>${t('from')}</label><input type="hidden" id="c-from" value="${esc(C.from)}">${(()=>{const a=ALIASES.find(x=>x.email===C.from)||ALIASES[0]||{email:C.from};return `<button type="button" class="frombtn" data-act="c-frompick"><span class="amk" ${acStyle(a.email)}>${esc(a.email?aMark(a):'')}</span><span class="em">${esc(a.email)} <small>· ${acctOf(a.email)==='ms'?'Hanif Hawlader':'Vincentoro'}</small></span>${ic('down')}</button>`})()}<span></span></div>
    <div class="cf"><label>${t('to')}</label><input id="c-to" value="${esc(C.to)}" placeholder="${t('to_ph')}" autocomplete="off" autocapitalize="off" spellcheck="false"><span></span></div>
    <div id="to-sug"></div>
    ${(C.atts||[]).length?`<div class="attl">${C.atts.map((a,i)=>`<span class="attc">${ic('file')}<b>${esc(a.name)}</b><small>${fmtSize(a.size)}</small><button data-rmatt="${i}">${ic('x')}</button></span>`).join('')}</div>`:''}
@@ -1763,8 +1763,8 @@ document.addEventListener('click',e=>{
   case 'c-hl':runDesign();break;
   case 'refresh':doRefresh();break;
   case 'c-frompick':{document.querySelectorAll('.fromlist').forEach(x=>x.remove());const r=a.getBoundingClientRect(),box=document.createElement('div');box.className='fromlist';
-   const grp=(id,title)=>{const l=ALIASES.filter(x=>(x.id==='hanif')===(id==='hanif'));return l.length?`<h6>${title}</h6>`+l.map(x=>`<button data-pickfrom="${x.email}" class="${x.email===C.from?'on':''}"><span class="mk" style="background:${colOf(x.email)}">${esc(aMark(x))}</span><span style="min-width:0"><b>${esc(x.email)}</b><small>${esc(x.lbl||'')}${x.desc?' · '+esc(x.desc):''}</small></span>${x.email===C.from?ic('check'):''}</button>`).join(''):''};
-   box.innerHTML=grp('hanif','HANIF HAWLADER')+grp('santoro','VINCENTORO');document.body.appendChild(box);
+   const grp=(id,title)=>{const l=ALIASES.filter(x=>acctOf(x.email)===(id==='hanif'?'ms':'z')&&(id==='hanif'||/@vincentoro\.com$/.test(x.email))).sort((p,q)=>(p.email.startsWith('contacto@')?-1:0)-(q.email.startsWith('contacto@')?-1:0)||p.email.localeCompare(q.email));return l.length?`<h6>${title}</h6>`+l.map(x=>`<button data-pickfrom="${x.email}" class="${x.email===C.from?'on':''}"><span class="mk" style="background:${colOf(x.email)}">${esc(aMark(x))}</span><span style="min-width:0"><b>${esc(x.email)}</b><small>${esc(x.lbl||'')}${x.desc?' · '+esc(x.desc):''}</small></span>${x.email===C.from?ic('check'):''}</button>`).join(''):''};
+   box.innerHTML=grp('santoro','VINCENTORO · @vincentoro.com')+grp('hanif','HANIF HAWLADER · @hanifhawlader.com');document.body.appendChild(box);
    const w=Math.min(380,innerWidth-24);box.style.width=w+'px';box.style.left=Math.max(12,Math.min(r.left,innerWidth-w-12))+'px';box.style.top=Math.min(r.bottom+6,innerHeight-box.offsetHeight-12)+'px';
    setTimeout(()=>document.addEventListener('click',function cl(ev){if(!ev.target.closest('.fromlist')){box.remove();document.removeEventListener('click',cl,true)}},true),0);
    box.onclick=ev=>{const b=ev.target.closest('[data-pickfrom]');if(!b)return;$('#c-from').value=b.dataset.pickfrom;box.remove();syncC();renderCompose()};break}

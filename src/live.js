@@ -178,7 +178,7 @@ function sigEmail(k){return `<div style="margin-top:10px">${sigBuild(k,true)}</d
 doSend=function(){
   syncC();if(!C.to.trim()){toast(t('need_to'));return}
   const to=C.to.trim(),name=C.toName||((mails.find(m=>m.from.e===lc(to))||{from:{}}).from.n)||to.split('@')[0];
-  const payload={from:C.from,to,name,subject:C.sub||'(sin asunto)',text:fillVars(C.body,name),sig:sigEmail(idOf(C.from)),track:{open:C.trackO,click:C.trackC},follow:+C.follow||0,draftId:C.draftGid||null,attachments:(C.atts||[]).map(x=>({name:x.name,type:x.type,data:x.data}))};
+  const payload={from:C.from,to,name,subject:C.sub||'(sin asunto)',text:fillVars(C.body,name),sig:sigEmail(acctOf(C.from)==='z'?'santoro':'hanif'),track:{open:C.trackO,click:C.trackC},follow:+C.follow||0,draftId:C.draftGid||null,attachments:(C.atts||[]).map(x=>({name:x.name,type:x.type,data:x.data}))};
   const draftId=C.draftId,at=C.at;$('#scrim').classList.remove('on');C=null;
   if(at){A('/sched',{method:'POST',body:{...payload,at:new Date(at).toISOString()}}).then(s=>{scheduled=s.map(p=>({id:p.id,from:p.from,to:{n:p.name||p.to,e:p.to},sub:p.subject,body:p.text,at:p.at}));if(draftId)drafts=drafts.filter(d=>d.id!==draftId);toast(t('sched_ok'),{wine:true});renderAll()}).catch(fail);return}
   let undone=false,left=S.undoSec;

@@ -214,7 +214,7 @@ async function sendTracked(env, origin, m) {
   const id = rid(10);
   if (!m.sig && m.sigAuto) {
     const prefs = await kget(env, 'prefs', {}); const from = lc(m.from || allowed(env));
-    const al = (prefs.aliases || []).find(a => lc(a.email) === from); const k = al ? al.id : from === allowed(env) ? 'hanif' : 'santoro';
+    const k = /@vincentoro\.com$/.test(from) || (await zIsFrom(env, from)) ? 'santoro' : 'hanif';   // la firma va con la cuenta: Vincentoro (Zoho) o Hanif Hawlader (Microsoft)
     m.sig = `<div style="margin-top:10px">${sigServer(origin, prefs, k === 'hanif' ? 'hanif' : 'santoro')}</div>`;
   }
   let html = m.html || wrapEmail(textToHtml(m.text || ''), m.sig || '');
@@ -357,7 +357,7 @@ async function runAction(env, origin, r, m, prefs) {
 
 /* ---------------- API ---------------- */
 async function api(req, env, url, origin) {
-  const p = url.pathname.replace(/^\/api/, ''), method = req.method;
+  const p = url.pathname.replace(/^\/api/, '').replace(/%7E/gi, '~'), method = req.method;   // el iPhone codifica «~» (ids de Zoho)
   const body = method === 'GET' ? null : await req.json().catch(() => ({}));
   if (p === '/me') { const me = await g(env, '/me?$select=displayName,mail,userPrincipalName,proxyAddresses'); const zi = (await zOn(env)) ? await zInfo(env).catch(e => ({ error: e.message })) : null; return json({ zoho: zi ? { email: zi.email, aliases: zi.aliases || [], error: zi.error || null } : (await env.DB.get('zcfg')) ? { pending: true } : null, name: me.displayName, email: lc(me.mail || me.userPrincipalName), aliases: [...(me.proxyAddresses || []).map(x => lc(x.replace(/^smtp:/i, ''))), ...((zi && zi.aliases) || [])], ai: !!(env.ANTHROPIC_API_KEY || env.AI), aiPro: !!env.ANTHROPIC_API_KEY, origin }); }
   if (p === '/messages' && url.searchParams.get('folder') === 'flagged') {
@@ -490,6 +490,7 @@ async function api(req, env, url, origin) {
     if (m[2] && it) { const rec = await sendTracked(env, origin, it); return json(rec); }
     return json({ ok: true });
   }
+  const m0 = p.match(/^\/sig\/(santoro|hanif)$/); if (m0) return json({ html: sigServer(origin, await kget(env, 'prefs', {}), m0[1]) });
   if (p === '/prefs') { if (method === 'PUT') { await kput(env, 'prefs', body); return json({ ok: true }); } return json(await kget(env, 'prefs', {})); }
   if (p === '/alog') return json(await kget(env, 'alog', []));
   if (p === '/ai') { try { return json({ text: await claude(env, body.prompt, body.max || 1200) }); } catch (e) { return json({ error: e.message }, e.message === 'NO_AI_KEY' ? 501 : 500); } }
