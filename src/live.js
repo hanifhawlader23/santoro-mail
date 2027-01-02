@@ -14,6 +14,44 @@ async function A(path,opt={}){
 }
 const fail=e=>{if(e.message!=='login')toast(`${t('err')}: ${esc(e.message)}`,{ms:6000})};
 
+
+/* ---------- visor de adjuntos dentro de la app (PDF con pdf.js, fotos, resto: descargar/compartir) ---------- */
+let PDFJS=null;
+function loadPdfJs(){if(PDFJS)return PDFJS;PDFJS=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';sc.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';ok(window.pdfjsLib)};sc.onerror=()=>{PDFJS=null;ko(new Error('pdf.js'))};document.head.appendChild(sc)});return PDFJS}
+const extOf=n=>((n||'').split('.').pop()||'').toLowerCase();
+async function openAtt(url,name){
+  document.querySelectorAll('.attv').forEach(x=>x.remove());
+  const ov=document.createElement('div');ov.className='attv';
+  ov.innerHTML=`<div class="attv-top"><span class="attv-ic">${ic('file')}</span><b title="${esc(name)}">${esc(name)}</b><span class="sp"></span><button class="btn" data-attdl>${ic('dl')}<span class="lbl"> ${t('att_dl')}</span></button><button class="btn" data-attsh>${ic('fwd')}<span class="lbl"> ${t('att_share')}</span></button><button class="btn" data-attx>${ic('x')}</button></div><div class="attv-body"><div class="attv-msg">${t('att_loading')}</div></div>`;
+  document.body.appendChild(ov);requestAnimationFrame(()=>ov.classList.add('on'));
+  const body=ov.querySelector('.attv-body');let blob=null,objUrl=null;
+  const close=()=>{ov.classList.remove('on');setTimeout(()=>{ov.remove();if(objUrl)URL.revokeObjectURL(objUrl)},200);document.removeEventListener('keydown',esck)};
+  const esck=e=>{if(e.key==='Escape')close()};document.addEventListener('keydown',esck);
+  ov.querySelector('[data-attx]').onclick=close;
+  ov.querySelector('[data-attdl]').onclick=()=>{if(!objUrl)return;const a=document.createElement('a');a.href=objUrl;a.download=name;document.body.appendChild(a);a.click();a.remove()};
+  ov.querySelector('[data-attsh]').onclick=async()=>{if(!blob)return;const f=new File([blob],name,{type:blob.type});try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:name});else window.open(objUrl,'_blank')}catch(e){}};
+  try{
+    const r=await fetch(url,{credentials:'same-origin'});if(r.status===401){close();showLogin();return}
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    blob=await r.blob();const e=extOf(name);
+    let type=blob.type;if(!type||type==='application/octet-stream'){type=e==='pdf'?'application/pdf':/^(png|jpe?g|gif|webp|heic)$/.test(e)?'image/'+(e==='jpg'?'jpeg':e):type;blob=new Blob([blob],{type})}
+    objUrl=URL.createObjectURL(blob);
+    if(type==='application/pdf'||e==='pdf'){
+      const lib=await loadPdfJs();const doc=await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise;
+      body.innerHTML=`<div class="attv-pages"></div><div class="attv-n">${doc.numPages} ${doc.numPages===1?t('att_page'):t('att_pages')}</div>`;
+      const wrap=body.querySelector('.attv-pages');const W=Math.min(body.clientWidth-24,900),dpr=Math.min(window.devicePixelRatio||1,2.5);
+      for(let i=1;i<=Math.min(doc.numPages,80);i++){const pg=await doc.getPage(i);const v0=pg.getViewport({scale:1});const sc=W/v0.width;const v=pg.getViewport({scale:sc*dpr});
+        const c=document.createElement('canvas');c.width=v.width;c.height=v.height;c.style.width=(v.width/dpr)+'px';c.style.height=(v.height/dpr)+'px';wrap.appendChild(c);
+        await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;if(!document.body.contains(ov))return}
+    }else if(/^image\//.test(type)){body.innerHTML=`<img class="attv-img" src="${objUrl}" alt="">`}
+    else if(/^text\/|json|csv/.test(type)||/^(txt|csv|json|md)$/.test(e)){const tx=await blob.text();body.innerHTML=`<pre class="attv-txt">${esc(tx.slice(0,200000))}</pre>`}
+    else{body.innerHTML=`<div class="attv-msg"><div class="attv-big">${ic('file')}</div><p>${t('att_nopreview')}</p><button class="btn pri" data-attdl2>${ic('dl')} ${t('att_dl')}</button></div>`;body.querySelector('[data-attdl2]').onclick=()=>ov.querySelector('[data-attdl]').click()}
+  }catch(err){body.innerHTML=`<div class="attv-msg"><p>${t('att_fail')}</p><p class="muted" style="font-size:12px">${esc(err.message)}</p>${objUrl?`<button class="btn pri" data-attdl3>${ic('dl')} ${t('att_dl')}</button>`:''}</div>`;const b3=body.querySelector('[data-attdl3]');if(b3)b3.onclick=()=>ov.querySelector('[data-attdl]').click()}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-openatt]');if(b){e.preventDefault();e.stopPropagation();openAtt(b.dataset.openatt,b.dataset.attname||'archivo')}},true);
+Object.assign(T.es,{att_dl:'Descargar',att_share:'Compartir',att_loading:'Abriendo el archivo…',att_page:'página',att_pages:'páginas',att_nopreview:'Este tipo de archivo no se puede ver aquí. Descárgalo para abrirlo.',att_fail:'No se pudo abrir el archivo.'});
+Object.assign(T.bn,{att_dl:'ডাউনলোড',att_share:'শেয়ার',att_loading:'ফাইল খুলছে…',att_page:'পাতা',att_pages:'পাতা',att_nopreview:'এই ধরনের ফাইল এখানে দেখা যায় না। ডাউনলোড করে খোলো।',att_fail:'ফাইলটা খোলা গেল না।'});
+
 /* ---------- login screen ---------- */
 function showLogin(){
   let el=document.getElementById('login');if(el)return;
@@ -51,9 +89,10 @@ function mapTrk(r){return {...r,id:'t:'+r.id,tid:r.id,live:true}}
 
 /* ---------- loading ---------- */
 async function loadMail(){
-  const [inb,arc,spm,trs,snt,drf,trk,sch]=await Promise.all([A('/messages?folder=inbox&top=120'),A('/messages?folder=archive&top=40').catch(()=>[]),A('/messages?folder=spam&top=30').catch(()=>[]),A('/messages?folder=trash&top=30').catch(()=>[]),A('/messages?folder=sent&top=60').catch(()=>[]),A('/messages?folder=drafts&top=30').catch(()=>[]),A('/tracking').catch(()=>[]),A('/sched').catch(()=>[])]);
+  const [inb,arc,spm,trs,snt,drf,trk,sch,flg]=await Promise.all([A('/messages?folder=inbox&top=120'),A('/messages?folder=archive&top=40').catch(()=>[]),A('/messages?folder=spam&top=30').catch(()=>[]),A('/messages?folder=trash&top=30').catch(()=>[]),A('/messages?folder=sent&top=60').catch(()=>[]),A('/messages?folder=drafts&top=30').catch(()=>[]),A('/tracking').catch(()=>[]),A('/sched').catch(()=>[]),A('/messages?folder=flagged').catch(()=>[])]);
   if(detectAliases([...inb,...arc,...spm,...trs,...snt.map(x=>({to:[lc(x.from&&x.from.e)]}))]))savePrefs();
-  mails=[...inb,...arc,...spm,...trs].map(mapMail);
+  const _seen=new Set([...inb,...arc,...spm,...trs].map(x=>x.id));
+  mails=[...inb,...arc,...spm,...trs,...(flg||[]).filter(x=>!_seen.has(x.id))].map(mapMail);
   const recs=trk.map(mapTrk);
   const extra=[];
   for(const x of snt){const r=recs.find(r=>!r.gid&&lc(r.to.e)===(x.to[0]||'')&&r.sub===x.sub&&Math.abs(new Date(r.date)-new Date(x.sentDate||x.date))<15*60000);
@@ -68,21 +107,23 @@ const lc=s=>String(s||'').toLowerCase();
 
 /* ---------- prefs ---------- */
 let saveT=null;
-function collectPrefs(){return {zdef:prefs.zdef,templates,sigs,favs,rules,aliases:ALIASES,pins:mails.filter(m=>m.pin).map(m=>m.id).concat((prefs.pins||[]).filter(id=>!mails.find(m=>m.id===id))),snz:Object.fromEntries(mails.filter(m=>m.snz).map(m=>[m.id,m.snz])),theme:S.theme,lang:LANG,av:AVV,cbook}}
+function collectPrefs(){return {zdef:prefs.zdef,templates,sigs,favs,rules,aliases:ALIASES,pins:mails.filter(m=>m.pin).map(m=>m.id).concat((prefs.pins||[]).filter(id=>!mails.find(m=>m.id===id))),snz:Object.fromEntries(mails.filter(m=>m.snz).map(m=>[m.id,m.snz])),theme:S.theme,lang:LANG,av:AVV,cbook,loves}}
 function savePrefs(){clearTimeout(saveT);saveT=setTimeout(()=>{sigRowsAll();prefs=collectPrefs();A('/prefs',{method:'PUT',body:prefs}).catch(fail)},700)}
 /* filas de la firma (correo, web, ciudad) dibujadas en El Messiri y guardadas como imagen: así se ven igual en cualquier correo */
 let rowsBusy=false,rowsT;
-async function sigRows(k){const s=Object.assign({},SIG_DEF[k],sigs[k]||{}),h=[s.e,s.w,'v2'].join('|');
+async function sigRows(k){const s=Object.assign({},SIG_DEF[k],sigs[k]||{}),h=[s.e,s.w,'v3'].join('|');
  if(sigs[k]&&sigs[k].rows&&sigs[k].rows.h===h)return false;
- try{await document.fonts.load('500 21px "El Messiri"')}catch(e){}
- if(!document.fonts.check('500 21px "El Messiri"'))return false;      // sin la fuente no dibujamos (se reintenta luego)
+ try{await document.fonts.load('500 20px "El Messiri"')}catch(e){}
+ if(!document.fonts.check('500 20px "El Messiri"'))return false;      // sin la fuente no dibujamos (se reintenta luego)
  const icon=n=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=`/brand/w-${n}.png?v=${(window.BRANDV||{})['w-'+n+'.png']||''}`});
- // fondo vino OPACO (igual que la cabecera): así Gmail en modo oscuro no lo cambia
- const draw=async(txt,ic,hh,ty)=>{const c=document.createElement('canvas');c.width=600;c.height=hh;const x=c.getContext('2d');x.fillStyle='#5B1A2C';x.fillRect(0,0,600,hh);
-  x.font='500 21px "El Messiri", Georgia, serif';x.textBaseline='middle';try{x.letterSpacing='1.2px'}catch(e){}
-  const im=await icon(ic),iw=im?26:0,gap=im?12:0,tw=x.measureText(txt).width,st=Math.max(4,(600-(iw+gap+tw))/2);
-  if(im)x.drawImage(im,st,ty-13,26,26);x.fillStyle='#F7F5E9';x.fillText(txt,st+iw+gap,ty+1);return c.toDataURL('image/png')};
- const jobs=[];if(s.e)jobs.push(['mail',await draw(s.e,'mail',48,22)]);if(s.w)jobs.push(['web',await draw(s.w,'web',64,26)]);
+ // franja vino oscuro OPACA bajo la cabecera (Gmail en modo oscuro no la cambia); 480x76 = 240x38 en el correo
+ const draw=async(txt,ic,side)=>{const W=480,H=76,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#4A1523';x.fillRect(0,0,W,H);
+  x.fillStyle='rgba(201,168,106,.55)';x.fillRect(0,0,W,2);if(side==='l'){x.fillStyle='rgba(201,168,106,.35)';x.fillRect(W-2,16,2,H-32)}
+  let fs=20;x.font=`500 ${fs}px "El Messiri", Georgia, serif`;try{x.letterSpacing='1px'}catch(e){}
+  while(x.measureText(txt).width>W-90&&fs>13){fs--;x.font=`500 ${fs}px "El Messiri", Georgia, serif`}
+  x.textBaseline='middle';const im=await icon(ic),iw=im?22:0,gap=im?10:0,tw=x.measureText(txt).width,st=Math.max(6,(W-(iw+gap+tw))/2),ty=H/2+1;
+  if(im)x.drawImage(im,st,ty-11,22,22);x.fillStyle='#F7F5E9';x.fillText(txt,st+iw+gap,ty+1);return c.toDataURL('image/png')};
+ const jobs=[];if(s.e)jobs.push(['mail',await draw(s.e,'mail','l')]);if(s.w)jobs.push(['web',await draw(s.w,'web','r')]);
  for(const [r,d] of jobs)await A(`/sigimg/${k}/${r}`,{method:'PUT',body:{data:d}});
  sigs[k]=Object.assign(sigs[k]||{},{rows:{h,v:Date.now()}});return true}
 function sigRowsAll(){clearTimeout(rowsT);rowsT=setTimeout(async()=>{if(rowsBusy)return;rowsBusy=true;try{let ch=false;for(const k of ['hanif','santoro'])ch=(await sigRows(k))||ch;if(ch){savePrefs();if(S.view==='tpl')renderTpl()}}catch(e){}rowsBusy=false},1500)}
@@ -119,7 +160,7 @@ bodyHTML=function(m){
     return `<div class="muted" style="padding:20px 0">${t('loading')}</div>`}
   const clean=String(m.html).replace(/<img[^>]+\/t\/o\/[^>]+>/gi,'').replace(/<script[\s\S]*?<\/script>/gi,'');
   const doc=`<!DOCTYPE html><html><head><base target="_blank"><meta name="viewport" content="width=device-width"><style>body{margin:0;padding:18px;font-family:Georgia,serif;font-size:15px;line-height:1.6;color:#111;word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}a{color:#5B1A2C}</style></head><body>${clean}</body></html>`;
-  const atts=(m.atts||[]).map(a=>`<a class="btn" style="text-decoration:none" href="/api/message/${encodeURIComponent(gid)}/att/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">${ic('file','acc')} ${esc(a.name)} <small class="muted">${Math.max(1,Math.round(a.size/1024))} KB</small></a>`).join('');
+  const atts=(m.atts||[]).map(a=>`<button class="btn attb" data-openatt="/api/message/${encodeURIComponent(gid)}/att/${encodeURIComponent(a.id)}" data-attname="${esc(a.name)}">${ic('file','acc')} ${esc(a.name)} <small class="muted">${Math.max(1,Math.round((a.size||0)/1024))} KB</small></button>`).join('');
   return `<div style="max-width:760px;background:#fff;border-radius:8px;overflow:hidden;border:1px solid var(--line)"><iframe class="mframe" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin" style="width:100%;border:0;min-height:120px;display:block" srcdoc="${esc(doc)}" onload="try{this.style.height=(this.contentDocument.documentElement.scrollHeight+4)+'px'}catch(e){}"></iframe></div>${atts?`<div class="att">${atts}</div>`:''}`;
 };
 footHTML=function(){return `<span class="dot"></span>${t('live_ok')} · ${esc(ME.email)}<br><a href="/auth/logout" style="color:inherit">${t('logout')}</a>`};
@@ -178,13 +219,13 @@ function liveError(msg){loadingScreen(false);let el=document.getElementById('liv
    <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="btn pri" onclick="location.reload()">Reintentar</button><a class="btn" href="/auth/logout">Entrar de nuevo</a></div>`}
 (async()=>{
   // nada de datos de ejemplo en la app real
-  mails=[];sent=[];drafts=[];scheduled=[];alog=[];favs=[];
+  mails=[];sent=[];drafts=[];scheduled=[];alog=[];favs=[];loves=[];
   loadingScreen(true);
   try{
     const me=await A('/me');Object.assign(ME,me);window.ZOHO=me.zoho||null;
     prefs=await A('/prefs').catch(()=>({}));
     if(prefs.templates)templates=prefs.templates;if(prefs.sigs){sigs=prefs.sigs;if(sigs.hanif&&/producci[oó]n y direcci[oó]n creativa/i.test(sigs.hanif.r||''))sigs.hanif.r='Fundador de Vincentoro';if(sigs.hanif&&/Cantabria/.test(sigs.hanif.c||''))sigs.hanif.c='';if(sigs.santoro&&me.zoho&&me.zoho.email&&/@hanifhawlader\.com$/.test(sigs.santoro.e||'')){sigs.santoro.e=me.zoho.email;if(sigs.santoro.rows)delete sigs.santoro.rows}if(sigs.hanif&&/Vincentoro/.test(sigs.hanif.r||''))sigs.hanif.r=sigs.hanif.r.replace(/Vincentoro/g,'Vincentoro')}if(prefs.rules)rules=prefs.rules;
-    favs=prefs.favs||[];AVV=prefs.av||{};cbook=prefs.cbook||[];
+    favs=prefs.favs||[];loves=prefs.loves||[];AVV=prefs.av||{};cbook=prefs.cbook||[];
     if(prefs.theme){S.theme=prefs.theme;applyTheme()}
     // aliases: SOLO los reales = Microsoft (lo que creaste en GoDaddy) + los que reciben correo + los que añadiste tú a mano
     DOM=ME.email.split('@')[1];

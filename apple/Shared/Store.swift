@@ -48,7 +48,7 @@ enum Pref {
 enum AppSection: Hashable { case mail, track, settings }
 
 let FOLDERS: [(String, String, String)] = [
-    ("inbox", "Bandeja de entrada", "tray"), ("sent", "Enviados", "paperplane"), ("drafts", "Borradores", "doc.text"),
+    ("inbox", "Bandeja de entrada", "tray"), ("star", "Favoritos", "heart"), ("sent", "Enviados", "paperplane"), ("drafts", "Borradores", "doc.text"),
     ("archive", "Archivo", "archivebox"), ("spam", "Spam", "xmark.shield"), ("trash", "Papelera", "trash")]
 
 @MainActor
@@ -127,10 +127,17 @@ final class Store: ObservableObject {
             async let spam = try? API.shared.get("/messages?folder=spam&top=30", [Mail].self)
             async let trash = try? API.shared.get("/messages?folder=trash&top=30", [Mail].self)
             async let trk = try? API.shared.get("/tracking", [Track].self)
+            async let flg = try? API.shared.get("/messages?folder=flagged", [Mail].self)
             var b: [String: [Mail]] = [:]
             b["inbox"] = try await inbox
             b["sent"] = await sent ?? []; b["drafts"] = await drafts ?? []; b["archive"] = await archive ?? []
             b["spam"] = await spam ?? []; b["trash"] = await trash ?? []
+            // Favoritos: destacados (de cualquier carpeta), los que tienen ♥ y los fijados, todo junto
+            let loves = Set((prefs["loves"] as? [String]) ?? []), pins = Set((prefs["pins"] as? [String]) ?? [])
+            var favMap: [String: Mail] = [:]
+            for m in (await flg ?? []) { favMap[m.id] = m }
+            for f in ["inbox", "archive", "sent"] { for m in b[f] ?? [] where m.star || loves.contains(m.id) || pins.contains(m.id) { favMap[m.id] = m } }
+            b["star"] = favMap.values.sorted { $0.when > $1.when }
             let t = await trk ?? []
             buildAliases(me: me, mails: b)
             notifyNew(inbox: b["inbox"] ?? [], tracks: t, first: first)
@@ -317,7 +324,7 @@ final class Store: ObservableObject {
     }
 
     // MARK: resumen del día (sin IA: solo datos reales, nunca inventa)
-    var starred: Int { (box["inbox"] ?? []).filter(\.star).count }
+    var starred: Int { (box["star"] ?? []).count }
     var digest: [DigestLine] {
         let un = (box["inbox"] ?? []).filter(\.unread).sorted { $0.when > $1.when }
         var out: [DigestLine] = []

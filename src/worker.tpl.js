@@ -106,6 +106,10 @@ async function zInfo(env, fresh) {
 async function zIsFrom(env, from) { if (!from || !(await zOn(env))) return false; const i = await zInfo(env).catch(() => null); return !!i && i.aliases.includes(lc(from)); }
 const zAddrs = s => { s = String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"'); return s === 'Not Provided' ? [] : (s.match(/[\w.+'-]+@[\w-]+(?:\.[\w-]+)+/g) || []).map(lc); };
 function zName(s, e) { s = String(s || '').replace(/&lt;.*$/, '').replace(/<.*$/, '').replace(/&quot;|"/g, '').trim(); return s && !s.includes('@') ? s : e; }
+
+const MIMES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', txt: 'text/plain; charset=utf-8', csv: 'text/csv; charset=utf-8', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', zip: 'application/zip' };
+const mimeOf = n => MIMES[String(n || '').split('.').pop().toLowerCase()] || 'application/octet-stream';
+const cdisp = n => { n = String(n || 'archivo'); const ascii = n.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, ''); return `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(n)}`; };
 function mapZ(m, folder) {
   const e = lc(m.fromAddress || ''), fid = String(m.folderId), flag = String(m.flagid == null ? '' : m.flagid);
   const t = +(m.receivedTime || m.sentDateInGMT || Date.now());
@@ -335,6 +339,17 @@ async function api(req, env, url, origin) {
   const p = url.pathname.replace(/^\/api/, ''), method = req.method;
   const body = method === 'GET' ? null : await req.json().catch(() => ({}));
   if (p === '/me') { const me = await g(env, '/me?$select=displayName,mail,userPrincipalName,proxyAddresses'); const zi = (await zOn(env)) ? await zInfo(env).catch(e => ({ error: e.message })) : null; return json({ zoho: zi ? { email: zi.email, aliases: zi.aliases || [], error: zi.error || null } : (await env.DB.get('zcfg')) ? { pending: true } : null, name: me.displayName, email: lc(me.mail || me.userPrincipalName), aliases: [...(me.proxyAddresses || []).map(x => lc(x.replace(/^smtp:/i, ''))), ...((zi && zi.aliases) || [])], ai: !!(env.ANTHROPIC_API_KEY || env.AI), aiPro: !!env.ANTHROPIC_API_KEY, origin }); }
+  if (p === '/messages' && url.searchParams.get('folder') === 'flagged') {
+    // todos los destacados de Microsoft, estén en la carpeta que estén (no solo lo que ya está cargado)
+    let fids = await kget(env, 'fids');
+    if (!fids || Date.now() - (fids.t || 0) > 6 * 3600e3) {
+      fids = { t: Date.now() };
+      await Promise.all(Object.entries(FOLDERS).map(([k, wk]) => g(env, `/me/mailFolders/${wk}?$select=id`).then(r => { fids[r.id] = k }).catch(() => {})));
+      await kput(env, 'fids', fids);
+    }
+    const d = await g(env, `/me/messages?$top=150&$select=${SEL},parentFolderId&$filter=flag/flagStatus eq 'flagged'`).catch(() => ({ value: [] }));
+    return json((d.value || []).map(m => mapMsg(m, fids[m.parentFolderId] || 'archive')).filter(m => m.folder !== 'trash' && m.folder !== 'drafts').sort((a, b) => String(b.date).localeCompare(String(a.date))));
+  }
   if (p === '/messages') {
     const f = FOLDERS[url.searchParams.get('folder') || 'inbox'] || 'inbox', top = Math.min(+url.searchParams.get('top') || 60, 200);
     const ord = f === 'sentitems' || f === 'drafts' ? 'sentDateTime' : 'receivedDateTime';
@@ -383,7 +398,8 @@ async function api(req, env, url, origin) {
   if ((m = p.match(/^\/message\/(z~[^/]+)\/att\/([^/]+)$/))) {
     const zi = await zInfo(env), { f, m: mid } = zid(decodeURIComponent(m[1]));
     const r = await z(env, `/accounts/${zi.accountId}/folders/${f}/messages/${mid}/attachments/${encodeURIComponent(decodeURIComponent(m[2]))}`, { bin: true });
-    return new Response(r.body, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream', 'content-disposition': r.headers.get('content-disposition') || 'inline' } });
+    const ct = r.headers.get('content-type') || '', nm = ((r.headers.get('content-disposition') || '').match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i) || [])[1] || '';
+    return new Response(r.body, { headers: { 'content-type': ct && !/octet-stream/.test(ct) ? ct : mimeOf(decodeURIComponent(nm)), 'content-disposition': cdisp(decodeURIComponent(nm) || 'archivo'), 'cache-control': 'private, max-age=3600' } });
   }
   if ((m = p.match(/^\/message\/(z~[^/]+)$/)) && method === 'PATCH') {
     const { f, m: mid } = zid(decodeURIComponent(m[1])), ids = [mid];
@@ -410,7 +426,7 @@ async function api(req, env, url, origin) {
   if ((m = p.match(/^\/message\/([^/]+)\/att\/([^/]+)$/))) {
     const a = await g(env, `/me/messages/${encodeURIComponent(decodeURIComponent(m[1]))}/attachments/${encodeURIComponent(decodeURIComponent(m[2]))}`);
     const bin = Uint8Array.from(atob(a.contentBytes || ''), c => c.charCodeAt(0));
-    return new Response(bin, { headers: { 'content-type': a.contentType || 'application/octet-stream', 'content-disposition': `inline; filename="${(a.name || 'archivo').replace(/"/g, '')}"` } });
+    return new Response(bin, { headers: { 'content-type': a.contentType || mimeOf(a.name), 'content-disposition': cdisp(a.name), 'cache-control': 'private, max-age=3600' } });
   }
   if ((m = p.match(/^\/message\/([^/]+)$/)) && method === 'PATCH') {
     const id = encodeURIComponent(decodeURIComponent(m[1])), patch = {};

@@ -42,21 +42,25 @@ function sigMarkup(s0, k, img, av) {
   const wrap = (inner) => `<table cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;${FF};color:${INK};max-width:480px">${inner}</table>`;
 
   if (st === 'anim') {
-    // Compacta (300 px). Todo son imágenes con fondo vino propio: Gmail en modo oscuro no puede cambiar sus colores.
-    // Cabecera: logo siempre en movimiento + nombre y cargo en El Messiri → enlaza a la web.
+    // Tarjeta horizontal (480 px). Todo son imágenes con fondo vino propio: Gmail en modo oscuro no puede cambiar sus colores.
+    // Arriba: medallón con el logo siempre en movimiento + nombre y cargo → enlaza a la web. Abajo: correo y web, cada uno con su enlace.
     const web = s.w ? sgUrl('w', s.w) : '';
-    const rows = s.rows && s.rows.v && s.rows.h && /\|v2$/.test(s.rows.h) ? s.rows : null;
+    const rows = s.rows && s.rows.v && s.rows.h && /\|v3$/.test(s.rows.h) ? s.rows : null;
     const cell = 'padding:0;font-size:0;line-height:0;mso-line-height-rule:exactly';
-    const rowImg = (r, href, alt, h, rad) => `<tr><td style="${cell}">${href ? `<a href="${E(href)}" style="text-decoration:none">` : ''}<img src="${img('sigimg-' + k + '-' + r + '.png')}&r=${rows.v}" width="300" height="${h}" alt="${E(alt)}" style="display:block;width:300px;max-width:100%;height:auto;border:0;${rad}">${href ? '</a>' : ''}</td></tr>`;
-    const info = rows
-      ? (s.e ? rowImg('mail', 'mailto:' + s.e, s.e, 24, s.w ? '' : 'border-radius:0 0 12px 12px') : '') + (s.w ? rowImg('web', web, s.w, 32, 'border-radius:0 0 12px 12px') : '')
-      : '';
-    const textInfo = rows ? '' : `<div style="${FF};font-size:12px;line-height:1.6;color:${INK};padding-top:6px">${[s.e && link('mailto:' + s.e, E(s.e)), s.w && link(web, E(s.w))].filter(Boolean).join(' &nbsp;·&nbsp; ')}</div>`;
-    const rsoc = SOCIALS.filter(([f]) => s[f]).map(([f, n, label]) => `<a href="${E(sgUrl(f, s[f]))}" style="text-decoration:none;display:inline-block;margin:0 5px 0 0"><img src="${img('r-' + n + '.png')}" width="24" height="24" alt="${label}" style="display:block;width:24px;height:24px;border:0;border-radius:6px"></a>`).join('');
-    return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" width="300" style="border-collapse:collapse;width:300px;max-width:100%">
-<tr><td style="${cell}">${web ? `<a href="${E(web)}" style="text-decoration:none">` : ''}<img src="${img('head-' + k + '.gif')}" width="300" height="120" alt="${isS ? 'Vincentoro' : E(s.n)}" style="display:block;width:300px;max-width:100%;height:auto;border:0;border-radius:${rows ? '12px 12px 0 0' : '12px'}">${web ? '</a>' : ''}</td></tr>
+    const rImg = (r, href, alt, rad) => `${href ? `<a href="${E(href)}" style="text-decoration:none">` : ''}<img src="${img('sigimg-' + k + '-' + r + '.png')}&r=${rows.v}" width="240" height="38" alt="${E(alt)}" style="display:block;width:240px;max-width:100%;height:auto;border:0;${rad}">${href ? '</a>' : ''}`;
+    const both = rows && s.e && s.w;
+    const info = !rows ? '' : both
+      ? `<tr><td style="${cell}"><table cellpadding="0" cellspacing="0" border="0" role="presentation" width="480" style="border-collapse:collapse;width:480px;max-width:100%"><tr><td width="240" style="${cell};width:50%">${rImg('mail', 'mailto:' + s.e, s.e, 'border-radius:0 0 0 14px')}</td><td width="240" style="${cell};width:50%">${rImg('web', web, s.w, 'border-radius:0 0 14px 0')}</td></tr></table></td></tr>`
+      : (s.e || s.w) ? `<tr><td align="center" bgcolor="#4A1523" style="${cell};background:#4A1523;border-radius:0 0 14px 14px">${s.e ? rImg('mail', 'mailto:' + s.e, s.e, '') : rImg('web', web, s.w, '')}</td></tr>` : '';
+    const textInfo = rows ? '' : `<div style="${FF};font-size:12.5px;line-height:1.7;color:${INK};padding-top:8px">${[s.e && link('mailto:' + s.e, E(s.e)), s.w && link(web, E(s.w)), s.ph && link('tel:' + String(s.ph).replace(/[^\d+]/g, ''), E(s.ph))].filter(Boolean).join(' &nbsp;<span style="color:#C9A86A">◆</span>&nbsp; ')}</div>`;
+    const phone = rows && s.ph ? `<div style="${FF};font-size:12.5px;color:${INK};padding-top:8px">${ico('phone', 14)}&nbsp; ${link('tel:' + String(s.ph).replace(/[^\d+]/g, ''), E(s.ph))}</div>` : '';
+    const rsoc = SOCIALS.filter(([f]) => s[f]).map(([f, n, label]) => `<a href="${E(sgUrl(f, s[f]))}" style="text-decoration:none;display:inline-block;margin:0 6px 0 0"><img src="${img('r-' + n + '.png')}" width="26" height="26" alt="${label}" style="display:block;width:26px;height:26px;border:0;border-radius:7px"></a>`).join('');
+    const ctaA = s.cta && s.cu ? `<a href="${E(sgUrl('cu', s.cu))}" style="display:inline-block;${FF};font-size:11px;letter-spacing:2px;color:${W};text-decoration:none;border:1px solid #C9A86A;padding:5px 12px;border-radius:20px;vertical-align:middle">${E(s.cta).toUpperCase()} &rarr;</a>` : '';
+    const under = rsoc || ctaA ? `<table cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;width:480px;max-width:100%;margin-top:10px"><tr><td style="vertical-align:middle">${rsoc}</td><td style="vertical-align:middle;text-align:right">${ctaA}</td></tr></table>` : '';
+    return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" width="480" style="border-collapse:collapse;width:480px;max-width:100%">
+<tr><td style="${cell}">${web ? `<a href="${E(web)}" style="text-decoration:none">` : ''}<img src="${img('head-' + k + '.gif')}" width="480" height="150" alt="${isS ? 'Vincentoro · Hanif Hawlader' : E(s.n)}" style="display:block;width:480px;max-width:100%;height:auto;border:0;border-radius:${info ? '14px 14px 0 0' : '14px'}">${web ? '</a>' : ''}</td></tr>
 ${info}
-</table>${textInfo}${rsoc ? `<div style="padding-top:8px">${rsoc}</div>` : ''}${s.legal ? `<div style="${FF};font-size:9px;line-height:1.4;color:#9a948e;padding-top:6px;max-width:300px">${E(s.legal)}</div>` : ''}`;
+</table>${textInfo}${phone}${under}${s.legal ? `<div style="${FF};font-size:9.5px;line-height:1.45;color:#9a948e;padding-top:8px;max-width:480px">${E(s.legal)}</div>` : ''}`;
   }
   const pic = av ? `<img src="${E(av)}" width="76" height="76" alt="" style="display:block;width:76px;height:76px;border-radius:14px;object-fit:cover;border:0">`
     : `<img src="${img(isS ? 'av-santoro.gif' : 'av-hanif.gif')}" width="76" height="76" alt="" style="display:block;width:76px;height:76px;border-radius:14px;border:0">`;

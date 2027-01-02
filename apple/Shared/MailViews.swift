@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import QuickLook
 #if os(iOS)
 import UIKit
 #else
@@ -374,6 +375,8 @@ struct Reader: View {
     let mail: Mail
     @State private var detail: Detail?
     @State private var aiBusy = false
+    @State private var qlURL: URL?
+    @State private var attBusy: String?
     var body: some View {
         let a = s.aliasFor(mail), c = a?.color ?? Brand.wine
         VStack(alignment: .leading, spacing: 0) {
@@ -413,7 +416,16 @@ struct Reader: View {
                 }
                 if let atts = detail?.atts, !atts.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack { ForEach(atts) { at in Label(at.name, systemImage: "paperclip").font(Brand.f(12)).padding(.horizontal, 10).padding(.vertical, 6).background(RoundedRectangle(cornerRadius: 8).fill(Brand.card)) } }
+                        HStack { ForEach(atts) { at in
+                            Button { Task { await openAtt(at) } } label: {
+                                HStack(spacing: 6) {
+                                    if attBusy == at.id { ProgressView().controlSize(.mini) } else { Image(systemName: at.name.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "paperclip") }
+                                    Text(at.name).lineLimit(1)
+                                }
+                                .font(Brand.f(12)).foregroundStyle(Brand.fg).padding(.horizontal, 10).padding(.vertical, 7)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Brand.card))
+                            }.buttonStyle(.plain)
+                        } }
                     }
                 }
             }
@@ -426,6 +438,7 @@ struct Reader: View {
             }
         }
         .background(Brand.bg)
+        .quickLookPreview($qlURL)
         .task {
             detail = await s.detail(mail)
             if mail.unread { await s.setRead(mail, true) }
@@ -447,6 +460,20 @@ struct Reader: View {
                 .background(RoundedRectangle(cornerRadius: 9).fill(Brand.card))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line))
         }.buttonStyle(.plain)
+    }
+
+    func openAtt(_ at: Att) async {
+        attBusy = at.id
+        defer { attBusy = nil }
+        do {
+            let d = try await API.shared.req("/message/\(API.enc(mail.id))/att/\(API.enc(at.id))")
+            let safe = at.name.replacingOccurrences(of: "/", with: "-")
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("att-\(abs(at.id.hashValue))", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent(safe.isEmpty ? "archivo" : safe)
+            try d.write(to: url, options: .atomic)
+            qlURL = url
+        } catch { s.message = "No se pudo abrir \(at.name)" }
     }
 }
 
